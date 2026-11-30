@@ -33,7 +33,7 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           set -e
-          for file in js/*.js tests/*.js worker/src/*.mjs worker/test/*.mjs; do
+          for file in js/*.js tests/*.js tests/*.mjs worker/src/*.mjs worker/test/*.mjs; do
             echo "Checking $file"
             node --check "$file"
           done
