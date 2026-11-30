@@ -115,6 +115,12 @@ try {
   });
   page.on('pageerror', error => pageErrors.push(error.message));
 
+  const chartLibraryRequests = [];
+  await page.route('https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js', async route => {
+    chartLibraryRequests.push(route.request().url());
+    await route.continue();
+  });
+
   await page.route('https://embed.windy.com/**', route => route.fulfill({
     status: 200,
     contentType: 'text/html',
@@ -167,9 +173,17 @@ try {
   assert.equal(await page.locator('.weather-hero').getAttribute('data-load-state'), 'ready');
   await page.waitForFunction(() => document.querySelector('#forecast-container')?.children.length > 0);
   assert.ok(await page.locator('#hourly-container').count() === 1, 'hourly forecast container is present');
-  await page.waitForFunction(() => window.Chart && Chart.getChart('tempChart') && Chart.getChart('hourlyChart'), { timeout: 15000 });
-  assert.ok(await page.evaluate(() => Boolean(Chart.getChart('tempChart'))), 'Daily temperature chart renders after lazy loading');
-  assert.ok(await page.evaluate(() => Boolean(Chart.getChart('hourlyChart'))), 'Hourly chart renders after lazy loading');
+  assert.equal(chartLibraryRequests.length, 0,
+    'Chart.js is not requested while both forecast charts remain below the viewport');
+  await page.locator('#tempChart').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => window.Chart && Chart.getChart('tempChart'), { timeout: 15000 });
+  assert.ok(await page.evaluate(() => Boolean(Chart.getChart('tempChart'))),
+    'Daily temperature chart renders when its canvas approaches the viewport');
+  await page.locator('#hourlyChart').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => window.Chart && Chart.getChart('hourlyChart'), { timeout: 15000 });
+  assert.ok(await page.evaluate(() => Boolean(Chart.getChart('hourlyChart'))),
+    'Hourly chart renders when its canvas approaches the viewport');
+  assert.equal(chartLibraryRequests.length, 1, 'Both charts share a single Chart.js download');
 
   await page.addScriptTag({ path: path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js') });
   const homeA11y = await page.evaluate(async () => {

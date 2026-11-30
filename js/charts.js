@@ -1,5 +1,40 @@
 let chartLibraryPromise = null;
 
+const chartRenderStates = new WeakMap();
+
+function scheduleChartRender(canvas, render) {
+  if (!canvas || typeof render !== 'function') return;
+
+  // Older browsers can still render immediately; supported browsers wait until
+  // the chart approaches the viewport so Chart.js stays off the initial path.
+  if (typeof IntersectionObserver !== 'function') {
+    render(() => true);
+    return;
+  }
+
+  let state = chartRenderStates.get(canvas);
+  if (!state) {
+    state = { observer: null, version: 0, render: null };
+    chartRenderStates.set(canvas, state);
+  }
+
+  const version = ++state.version;
+  state.render = () => render(() => state.version === version && canvas.isConnected !== false);
+  if (state.observer) return;
+
+  const observer = new IntersectionObserver(entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    state.observer = null;
+    const task = state.render;
+    state.render = null;
+    if (task) task();
+  }, { rootMargin: '240px 0px' });
+
+  state.observer = observer;
+  observer.observe(canvas);
+}
+
 function ensureChartLibrary() {
   if (typeof window.Chart !== 'undefined') return Promise.resolve(window.Chart);
   if (chartLibraryPromise) return chartLibraryPromise;
@@ -30,11 +65,14 @@ function getChartThemePalette() {
   };
 }
 
-async function renderTempChart(days) {
+function renderTempChart(days) {
   const canvas = document.getElementById('tempChart');
-  if (!canvas || days.length === 0) return;
-  try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
-  const ctx = canvas.getContext('2d');
+  if (!canvas || !Array.isArray(days) || days.length === 0) return;
+
+  scheduleChartRender(canvas, async isCurrent => {
+    try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
+    if (!isCurrent()) return;
+    const ctx = canvas.getContext('2d');
   if (tempChartInstance) tempChartInstance.destroy();
 
   const dayNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
@@ -85,13 +123,17 @@ async function renderTempChart(days) {
     },
     options: getChartOptions(palette)
   });
+  });
 }
 
-async function renderHourlyChart(hourlyData) {
+function renderHourlyChart(hourlyData) {
   const canvas = document.getElementById('hourlyChart');
   if (!canvas || !Array.isArray(hourlyData) || hourlyData.length === 0) return;
-  try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
-  const ctx = canvas.getContext('2d');
+
+  scheduleChartRender(canvas, async isCurrent => {
+    try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
+    if (!isCurrent()) return;
+    const ctx = canvas.getContext('2d');
   if (hourlyChartInstance) hourlyChartInstance.destroy();
 
   const palette = getChartThemePalette();
@@ -158,6 +200,7 @@ async function renderHourlyChart(hourlyData) {
         }
       }
     }
+  });
   });
 }
 

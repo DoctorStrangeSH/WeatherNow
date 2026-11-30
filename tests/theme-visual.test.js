@@ -86,6 +86,52 @@ test('closing city search invalidates pending requests and prevents stale sugges
   assert.equal(elements['search-results-mobile'].style.display, 'none');
 });
 
+test('chart rendering waits for viewport proximity and keeps only the latest pending forecast', () => {
+  const observed = [];
+  let observerCallback = null;
+  let observerOptions = null;
+  let disconnectCount = 0;
+  class MockIntersectionObserver {
+    constructor(callback, options) {
+      observerCallback = callback;
+      observerOptions = options;
+    }
+    observe(target) { observed.push(target); }
+    disconnect() { disconnectCount += 1; }
+  }
+
+  const canvas = {};
+  const rendered = [];
+  const context = loadInBrowserContext(chartSource, { IntersectionObserver: MockIntersectionObserver });
+  context.canvas = canvas;
+  context.recordChartRender = (label, isCurrent) => rendered.push({ label, current: isCurrent() });
+
+  vm.runInContext(`
+    scheduleChartRender(canvas, isCurrent => recordChartRender('stale', isCurrent));
+    scheduleChartRender(canvas, isCurrent => recordChartRender('latest', isCurrent));
+  `, context);
+
+  assert.equal(rendered.length, 0, 'Chart rendering remains idle before the canvas nears the viewport');
+  assert.equal(observed.length, 1, 'Only one observer is registered per chart canvas');
+  assert.equal(observerOptions.rootMargin, '240px 0px');
+
+  observerCallback([{ isIntersecting: false }]);
+  assert.equal(rendered.length, 0, 'A non-intersecting canvas does not load Chart.js');
+
+  observerCallback([{ isIntersecting: true }]);
+  assert.deepEqual(rendered, [{ label: 'latest', current: true }],
+    'Only the newest city forecast is rendered after the chart becomes visible');
+  assert.equal(disconnectCount, 1);
+});
+
+test('chart rendering falls back immediately when IntersectionObserver is unavailable', () => {
+  const canvas = {};
+  let rendered = 0;
+  const context = loadInBrowserContext(chartSource, { canvas, renderChart: () => { rendered += 1; } });
+  vm.runInContext('scheduleChartRender(canvas, renderChart)', context);
+  assert.equal(rendered, 1);
+});
+
 test('all chart scripts use the active theme palette without stale day/night variables', () => {
   assert.doesNotMatch(chartSource, /\bisDark\b/);
   assert.doesNotMatch(feelsLikeSource, /\bisDark\b/);
