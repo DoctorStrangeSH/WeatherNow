@@ -89,15 +89,18 @@ jobs:
       - name: Install Lighthouse and static server
         run: npm install --no-save lighthouse@12.8.2 http-server@14.1.1
 
-      - name: Start local preview server
+      - name: Start gzip-enabled local preview server
         run: |
-          npx http-server . -p 5500 -c-1 -g > /tmp/weathernow-server.log 2>&1 &
+          PORT=5500 node tests/preview-server.mjs > /tmp/weathernow-server.log 2>&1 &
           for attempt in {1..30}; do
-            if curl --fail --silent http://127.0.0.1:5500/ > /dev/null; then exit 0; fi
+            if curl --fail --silent --compressed http://127.0.0.1:5500/ > /dev/null; then exit 0; fi
             sleep 1
           done
           cat /tmp/weathernow-server.log
           exit 1
+      - name: Verify preview compression
+        run: |
+          curl --silent --head --compressed -H 'Accept-Encoding: gzip' http://127.0.0.1:5500/style.css | grep -i '^Content-Encoding: gzip'
 
       - name: Run mobile Lighthouse audit
         run: |
