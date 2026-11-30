@@ -1378,6 +1378,21 @@ a:focus-visible {
 
 #forecast-container {
     text-align: center;
+    /* Reserve the final forecast grid height while data is loading to prevent
+       the chart and lower sections from jumping when five daily cards appear. */
+    min-height: 190px;
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+    #forecast-container {
+        min-height: 390px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    #forecast-container {
+        min-height: 590px;
+    }
 }
 
 .forecast-card {
