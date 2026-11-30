@@ -150,7 +150,7 @@
 - Карточки влажности, ветра и ощущения температуры получили единую сетку; подписи остаются видимыми и на мобильных экранах.
 - Кнопка избранного обновляет доступное имя в соответствии с текущим состоянием.
 - Из JavaScript удалены остаточные отладочные `console.log`; комментарии сведены к одному пояснению по часовому поясу.
-- Автоматизированные проверки Chromium и production Worker API теперь проходят; ручная визуальная приёмка опубликованного GitHub Pages и Lighthouse остаются открытыми.
+- Автоматизированные проверки Chromium, Firefox, WebKit, Production Worker, Quality Checks и Lighthouse проходят на HEAD `cac9cc7`; Lighthouse mobile: Performance 84, Accessibility 98, Best Practices 100, SEO 100. Открыты ручная визуальная приёмка, CDN/SRI/CSP аудит и достижение Performance ≥90.
 
 ### Этап 0 — Аудит и фундамент
 - [x] Получить доступ к репозиторию и определить текущую структуру.
@@ -371,12 +371,12 @@
 - [x] Получить успешный CI-прогон браузерных и production Worker smoke-сценариев (Browser and production smoke #99: оба job PASS; Quality checks #643: 93/93 PASS).
 - [x] Chromium desktop/mobile smoke: запуск, прогноз, поиск, карта и слои, избранное, уведомления, offline/online — Browser and production smoke #99 PASS.
 - [x] Проверка Playwright в Chromium, Firefox и WebKit: Browser and production smoke #197 — все 5 jobs PASS (Chromium, Firefox, WebKit, Production Worker, Lighthouse) на коммите `73b4c34`.
-- [ ] Повторно подтвердить всю матрицу на актуальном HEAD после оптимизации установки браузеров и публикации Lighthouse summary; новые прогоны пока ожидают CI.
+- [x] Повторно подтвердить всю матрицу на актуальном HEAD `cac9cc7`: Browser and production smoke #499 — Chromium, Firefox, WebKit, Production Worker и Lighthouse jobs PASS; Quality checks #1043 PASS.
 - [x] Оптимизировать browser matrix CI: каждый job устанавливает только свой движок Playwright, вместо повторной установки Chromium, Firefox и WebKit в каждом из трёх job.
 - [x] Автоматическая проверка адаптивности 320–1440 px в Chromium без горизонтального переполнения.
 - [x] Просмотреть desktop/mobile скриншоты главного экрана: устранено «плавающее» солнце, повышена контрастность легенд всех графиков, исправлено повторное появление подсказки поиска после выбора города.
 - [x] Исправить runtime-ошибку графика «Ощущается как»: оставшаяся ссылка на удалённую переменную `isDark` заменена на токен темы.
-- [ ] Ручная визуальная проверка погодных сцен, карты, избранного и уведомлений по сохранённым desktop/mobile скриншотам.
+- [ ] Ручная визуальная проверка погодных сцен, карты, избранного и уведомлений на реальном desktop/mobile устройстве; автоматические browser-smoke сценарии PASS, но они не заменяют ручную оценку.
 - [x] Исправить выявленную Lighthouse ошибку порядка заголовков: «Атмосферные показатели» и «Прогноз на 5 дней» получили корректный уровень H2 с сохранением визуального размера.
 - [x] Запустить Lighthouse по Performance, Accessibility, Best Practices и SEO против preview-сборки рабочей ветки; job Lighthouse #197 завершился PASS, HTML/JSON отчёты опубликованы как CI artifacts.
 - [x] Добавить публикацию категорийных баллов и лабораторных метрик Lighthouse в GitHub Actions Step Summary, чтобы результаты были доступны без скачивания ZIP-артефакта.
@@ -386,8 +386,8 @@
 - [x] Обновить browser smoke: дождаться `document.fonts.ready` перед визуальными снимками, чтобы не сравнивать fallback-шрифт с загруженным Nunito.
 - [x] Сделать Bootstrap Icons CSS неблокирующим для первого отображения через `media="print"`/`onload`, с `<noscript>` fallback; Bootstrap layout CSS оставлен блокирующим, поскольку он формирует первичную геометрию интерфейса.
 - [x] Обновить browser smoke: дождаться доступности таблиц стилей и загрузки Nunito + Bootstrap Icons перед визуальными снимками.
-- [ ] Повторно измерить Lighthouse после оптимизации Bootstrap Icons.
-- [ ] Просмотреть численные показатели Lighthouse и определить/закрыть замечания по Performance, Accessibility, Best Practices и SEO.
+- [x] Повторно измерить Lighthouse на актуальном HEAD `cac9cc7` с Gzip preview server: job PASS; Performance 84, Accessibility 98, Best Practices 100, SEO 100; FCP 1.5 s, LCP 2.8 s, TBT 440 ms, CLS 0.002.
+- [ ] Закрыть остаток Lighthouse Performance: актуальный мобильный результат 84/100 (цель ≥90); Accessibility 98, Best Practices 100, SEO 100. Метрики: FCP 1.5 s, LCP 2.8 s, TBT 440 ms, CLS 0.002.
 - [x] Добавить axe-core WCAG 2.1 A/AA аудит главного экрана и диалога уведомлений в Chromium smoke; отчёт выводится в CI.
 - [x] axe-core WCAG 2.1 A/AA: главный экран — 0 нарушений (28 passed), диалог уведомлений — 0 нарушений (12 passed); Chromium smoke #125 PASS. CI теперь падает при Critical/Serious нарушениях.
 - [x] Переписать README: убрать устаревшие заявления, привести инструкции запуска и фактические возможности в соответствие с кодом.
@@ -419,10 +419,10 @@
 - [ ] Осадки: реализованы ветрозависимый наклон дождя, глубина снежинок и боковой дрейф снега без увеличения числа частиц; дождаться нового CI и проверить вид в браузерах/на мобильном.
 - [ ] Осадки: реализованы четыре профиля глубины дождя и снега с разными размерами, резкостью, яркостью, скоростью и дрейфом; усиленный дождь получает отдельный профиль. Добавлены unit- и Browser Smoke проверки монотонности глубины на 390/1440 px и отсутствия анимированных частиц при reduced-motion; ожидается CI и ручная проверка на слабом устройстве.
 - [x] Статический аудит неиспользуемых CSS-селекторов: удалены устаревшие `.cloud`/`.cloud-1..4` и `cloudFloat` (после перехода на три `.weather-cloud-layer`), неиспользуемые `.favorite-item` и `.display-3`; удалены no-op ветки, которые пытались стилизовать отсутствующие `.cloud` DOM-узлы. Активные depth-классы и динамические шаблоны сохранены. Unit-проверка не допускает возврат legacy-селекторов. Проведена инвентаризация внешних ресурсов: Bootstrap CSS/JS и Bootstrap Icons с jsDelivr, Nunito с Google Fonts. Проверка SRI/политики CSP, доступности при отказе CDN и решения о self-hosting остаются открытыми.
-- [ ] Производительность: Chart.js загружается только при приближении соответствующего графика к viewport (IntersectionObserver, запас 240 px); повторные обновления города до появления графика объединяются, устаревшие отложенные рендеры отменяются. Unit-тест проверяет отложенное выполнение и актуальность последнего прогноза; Browser Smoke проверяет отрисовку обоих графиков и единственную загрузку библиотеки. Новый `tests/preview-server.mjs` добавлен для Lighthouse с Gzip; интеграционные тесты и syntax/unit CI PASS (#1042), остаётся повторный мобильный Lighthouse и браузерная матрица на актуальном HEAD.
+- [x] Отложенная загрузка Chart.js: IntersectionObserver с запасом 240 px; обновления прогноза объединяются, устаревшие рендеры отменяются. Unit-тесты и Browser Smoke проверяют отрисовку обоих графиков и единственную загрузку библиотеки. Gzip preview server и интеграционные тесты PASS; вся браузерная матрица на актуальном HEAD `cac9cc7` PASS. Открыто только дальнейшее улучшение Lighthouse Performance (84/100 при цели ≥90).
 
-- [x] Интеграционные тесты preview server: Gzip, `gzip;q=0`, wildcard negotiation, HEAD, 404 и path traversal (`tests/preview-server.test.js`) — Quality Checks #1042 PASS на актуальном HEAD `a62f913`.
-- [ ] Повторно запустить Browser & Production Smoke и Quality Checks на актуальном HEAD; предыдущие jobs были отменены при последовательных обновлениях ветки.
+- [x] Интеграционные тесты preview server: Gzip, `gzip;q=0`, wildcard negotiation, HEAD, 404 и path traversal (`tests/preview-server.test.js`) — Quality Checks #1043 PASS на актуальном HEAD `cac9cc7`.
+- [x] Browser & Production Smoke #499 и Quality Checks #1043 завершились успешно на актуальном HEAD `cac9cc7`: Chromium, Firefox, WebKit, Production Worker, Lighthouse, JavaScript syntax и unit/integration tests — PASS.
 - [ ] Подготовить changelog и релиз 1.0.
 
 **Готово, когда:** CI зелёный, критические сценарии проходят, документация соответствует приложению, нет известных blocker/critical багов.
