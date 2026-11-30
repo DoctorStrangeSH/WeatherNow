@@ -48,19 +48,17 @@ http.createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store');
 
   const compressible = /^(text\/|application\/(json|javascript|xml|manifest\+json))/.test(type);
-  const acceptsGzip = (req.headers['accept-encoding'] || '')
+  const acceptedEncodings = (req.headers['accept-encoding'] || '')
     .split(',')
     .map(entry => {
       const [encoding, ...parameters] = entry.trim().toLowerCase().split(';');
       const qualityParameter = parameters.find(parameter => parameter.trim().startsWith('q='));
       const quality = qualityParameter ? Number(qualityParameter.trim().slice(2)) : 1;
       return { encoding, quality: Number.isFinite(quality) ? Math.min(1, Math.max(0, quality)) : 0 };
-    })
-    .reduce((accepted, entry, _, entries) => {
-      if (entry.encoding === 'gzip') return entry.quality > 0;
-      if (entry.encoding === '*') return accepted || entry.quality > 0;
-      return accepted;
-    }, false);
+    });
+  const gzipEncoding = acceptedEncodings.find(entry => entry.encoding === 'gzip');
+  const wildcardEncoding = acceptedEncodings.find(entry => entry.encoding === '*');
+  const acceptsGzip = gzipEncoding ? gzipEncoding.quality > 0 : (wildcardEncoding?.quality || 0) > 0;
   if (compressible && acceptsGzip) {
     res.setHeader('Content-Encoding', 'gzip');
     res.setHeader('Vary', 'Accept-Encoding');
