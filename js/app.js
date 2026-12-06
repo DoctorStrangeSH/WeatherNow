@@ -81,6 +81,7 @@ async function loadDefaultCity(requestId = ++currentWeatherRequestId, canApply =
     if (restoreCachedWeather(CONFIG.DEFAULT_CITY)) return;
     const cityLabel = document.getElementById('main-city');
     if (cityLabel) cityLabel.textContent = 'Не удалось загрузить';
+    if (typeof renderWardrobe === 'function') renderWardrobe(null);
     const insights = document.getElementById('weather-insights-grid');
     if (insights?.getAttribute('aria-busy') === 'true') {
       insights.replaceChildren();

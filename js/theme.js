@@ -238,6 +238,8 @@ function updateSkyElements(timeOfDay) {
     sky.dataset.timeOfDay = timeOfDay;
     updateCloudLighting(timeOfDay, currentWeatherCode);
   }
+  const hero = typeof document.querySelector === 'function' ? document.querySelector('.weather-hero') : null;
+  if (hero) hero.dataset.timeOfDay = timeOfDay;
   const sun = document.getElementById('sun');
   const moon = document.getElementById('moon');
   

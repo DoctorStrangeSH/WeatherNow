@@ -1,0 +1,96 @@
+/* Wardrobe advice is intentionally static: no remote assets, JS layout or animation. */
+.outfit-card {
+    position: relative;
+    text-align: left;
+    min-block-size: 20rem;
+    overflow-wrap: anywhere;
+    padding: clamp(1rem, 3vw, 1.65rem);
+    border: 1px solid var(--card-border);
+    border-radius: 1.45rem;
+    color: var(--text-primary);
+    background-color: var(--card-bg);
+    background-image: linear-gradient(120deg, var(--accent-glow), transparent 68%);
+}
+.outfit-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+.outfit-mark { color: var(--accent); flex: none; }
+.outfit-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0;
+    margin: 0.9rem 0 1rem;
+    border: 0;
+    min-width: 0;
+}
+.outfit-options label { position: relative; }
+.outfit-options input {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+.outfit-options span {
+    display: grid;
+    place-items: center;
+    min-block-size: 44px;
+    padding-inline: 0.8rem;
+    border: 1px solid var(--card-border);
+    border-radius: 999px;
+    color: var(--text-primary);
+    background: var(--card-bg);
+    font-size: 0.82rem;
+}
+.outfit-options input:not(:disabled) + span { cursor: pointer; }
+.outfit-options input:checked + span {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+    font-weight: 750;
+}
+.outfit-options input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 3px; }
+.outfit-options:disabled { opacity: 0.7; }
+.outfit-summary { font-size: clamp(1.05rem, 3vw, 1.28rem); font-weight: 750; }
+.outfit-context { font-size: 0.84rem; color: var(--text-muted); }
+.outfit-context:empty { display: none; }
+.outfit-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.55rem;
+}
+.outfit-grid:not(:empty) { margin-top: 0.9rem; }
+.outfit-layer {
+    min-width: 0;
+    padding: 0.72rem 0.8rem;
+    border: 1px solid var(--card-border);
+    border-radius: 0.85rem;
+    background: var(--card-bg);
+}
+.outfit-layer dt { margin-bottom: 0.17rem; font-size: 0.77rem; color: var(--text-muted); }
+.outfit-layer dd { margin: 0; font-size: 0.9rem; font-weight: 650; }
+.outfit-outlook {
+    border-inline-start: 2px solid var(--accent);
+    margin-top: 0.9rem;
+    padding-inline-start: 0.62rem;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+/* Keep the same card footprint while weather loads on narrow viewports. */
+@media (max-width: 575px) {
+    .outfit-card { min-block-size: 24rem; }
+    .outfit-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); }
+}
+@media (max-width: 390px) {
+    .outfit-options span { padding-inline: 0.61rem; font-size: 0.79rem; }
+}
+@media (max-width: 575px) {
+    .outfit-options {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .outfit-options span { padding-inline: .2rem; }
+}

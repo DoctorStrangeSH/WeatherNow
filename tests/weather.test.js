@@ -217,49 +217,6 @@ test('latest city request wins when weather responses arrive out of order', asyn
 });
 
 
-test('outfit advice uses neutral layers for mild weather', () => {
-  const wardrobeSource = fs.readFileSync(path.join(__dirname, '../js/wardrobe.js'), 'utf8');
-  const context = vm.createContext({});
-  vm.runInContext(wardrobeSource, context);
-
-  const advice = context.getWardrobeRecommendation(15, 13, 800, 2);
-
-  assert.equal(advice.category, 'Свежо');
-  assert.equal(advice.feelsLike, 13);
-  assert.ok(advice.sections.some(section => section.items.includes('Лонгслив или тонкий свитер')));
-  assert.equal(advice.sections.some(section => section.title === 'Верхняя одежда'), true);
-  assert.equal('mens' in advice, false);
-  assert.equal('womens' in advice, false);
-});
-
-test('outfit advice adds rain protection when conditions are wet', () => {
-  const wardrobeSource = fs.readFileSync(path.join(__dirname, '../js/wardrobe.js'), 'utf8');
-  const context = vm.createContext({});
-  vm.runInContext(wardrobeSource, context);
-
-  const advice = context.getWardrobeRecommendation(8, 5, 500, 4);
-  const allItems = advice.sections.flatMap(section => section.items);
-
-  assert.ok(allItems.includes('Водонепроницаемая куртка'));
-  assert.ok(allItems.includes('Зонт'));
-  assert.ok(allItems.includes('Непромокаемая обувь'));
-});
-
-test('outfit advice adds wind protection and cold-weather layers', () => {
-  const wardrobeSource = fs.readFileSync(path.join(__dirname, '../js/wardrobe.js'), 'utf8');
-  const context = vm.createContext({});
-  vm.runInContext(wardrobeSource, context);
-
-  const advice = context.getWardrobeRecommendation(-8, -10, 800, 9);
-  const allItems = advice.sections.flatMap(section => section.items);
-
-  assert.equal(advice.category, 'Очень холодно');
-  assert.ok(allItems.includes('Термобельё и тёплый слой'));
-  assert.ok(allItems.includes('Ветрозащитный верхний слой'));
-  assert.ok(allItems.includes('Шарф или бафф'));
-});
-
-
 test('weather detail formatters produce readable wind and visibility values', () => {
   assert.equal(weather.formatWindDirection(270), 'З');
   assert.equal(weather.formatWindDirection(45), 'СВ');

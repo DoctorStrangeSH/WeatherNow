@@ -117,7 +117,10 @@ function renderCurrentWeather(data, options = {}) {
   }
   document.getElementById('detail-humidity').textContent = `${data.main.humidity}%`;
   document.getElementById('detail-wind').textContent = `${data.wind.speed} м/с`;
-  document.getElementById('detail-feels').textContent = `${Math.round(data.main.feels_like)}°C`;
+  const feels = data.main.feels_like;
+  document.getElementById('detail-feels').textContent =
+    feels !== null && feels !== undefined && String(feels).trim() !== '' && Number.isFinite(Number(feels))
+      ? `${Math.round(Number(feels))}°C` : '—';
   renderWeatherInsights(data);
 
   document.getElementById('main-icon').innerHTML = getWeatherIconMarkup(data.weather[0].id);
@@ -143,7 +146,7 @@ function renderCurrentWeather(data, options = {}) {
   }
 
   if (typeof renderWardrobe === 'function') {
-    renderWardrobe(data);
+    renderWardrobe(data, options);
   }
 
   const favBtn = document.getElementById('favorite-btn');
@@ -179,6 +182,7 @@ async function loadForecast(city) {
     if (requestId !== forecastRequestId) return;
 
     currentForecastData = forecastData;
+    if (typeof updateWardrobeForecast === 'function') updateWardrobeForecast(city, forecastData);
     if (typeof saveLastForecastSnapshot === 'function') {
       saveLastForecastSnapshot(city, forecastData);
     }

@@ -13,6 +13,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon'
@@ -54,13 +55,14 @@ function createForecast(city) {
   const list = Array.from({ length: 8 }, (_, index) => {
     const dt = now + 3600 + index * 10800;
     const localDateTime = new Date((dt + timezone) * 1000).toISOString().replace('T', ' ').slice(0, 19);
+    const upcomingRain = weather.name === 'Санкт-Петербург' && index === 0;
     return {
       dt,
       dt_txt: localDateTime,
       main: { temp: weather.main.temp + (index % 3) - 1, feels_like: weather.main.feels_like, humidity: 68 },
-      weather: [{ id: 800, main: 'Clear', description: 'ясно' }],
+      weather: [upcomingRain ? { id: 501, main: 'Rain', description: 'дождь' } : { id: 800, main: 'Clear', description: 'ясно' }],
       wind: { speed: 3.5, deg: 220 },
-      pop: index % 2 ? 0.15 : 0
+      pop: upcomingRain ? 0.7 : index % 2 ? 0.15 : 0
     };
   });
   return {
@@ -89,7 +91,10 @@ const server = createServer(async (request, response) => {
 const browserName = process.env.BROWSER || 'chromium';
 const browserEngine = { chromium, firefox, webkit }[browserName];
 if (!browserEngine) throw new Error(`Unsupported BROWSER value: ${browserName}`);
-const browser = await browserEngine.launch({ headless: true });
+const browser = await browserEngine.launch({
+  headless: true,
+  ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : {})
+});
 const pageErrors = [];
 const workerRequests = [];
 const screenshotDir = process.env.SCREENSHOT_DIR || path.join(ROOT, 'artifacts', 'browser-smoke');
@@ -161,13 +166,15 @@ try {
     const iconStylesheet = document.querySelector('link[href*="bootstrap-icons"]');
     return Boolean(fontStylesheet?.sheet && iconStylesheet?.sheet);
   }, null, { timeout: 15000 });
-  await page.evaluate(async () => {
-    await Promise.all([
+  const iconsLoaded = await page.evaluate(async () => {
+    const [, iconFonts] = await Promise.all([
       document.fonts.load('400 16px Nunito'),
       document.fonts.load('1em bootstrap-icons')
     ]);
     await document.fonts.ready;
+    return iconFonts.some(face => face.status === 'loaded');
   });
+  assert.ok(iconsLoaded, 'Local navigation icon font is available');
   await page.waitForFunction(() => {
     const city = document.querySelector('#main-city')?.textContent || '';
     const temperature = document.querySelector('#main-temp')?.textContent || '';
@@ -1130,6 +1137,52 @@ try {
   await page.waitForFunction(() => document.querySelector('#forecast-container')?.dataset.state === 'ready');
   assert.equal(await page.locator('#search-results-mobile').isVisible(), false, 'Selected city closes mobile suggestions');
   await page.screenshot({ path: path.join(screenshotDir, 'saint-petersburg-390.png'), fullPage: true });
+
+  // Confirm the translated outfit toggle and readable current conditions on a narrow phone.
+  await page.waitForFunction(() => document.querySelector('#wardrobe-summary')?.textContent.includes('6 °C'));
+  await page.waitForFunction(() => document.querySelector('#wardrobe-outlook')?.textContent.includes('дождь, 70%'));
+  const outfitOptions = page.locator('.outfit-options');
+  await outfitOptions.locator('label').filter({ hasText: 'Женский' }).click();
+  assert.match(await page.locator('#wardrobe-grid').innerText(), /Тёплый джемпер и плотные брюки/);
+  assert.match(await page.locator('#wardrobe-actual').innerText(), /На термометре 8 °C/);
+  await outfitOptions.locator('label').filter({ hasText: 'Мужской' }).click();
+  assert.match(await page.locator('#wardrobe-grid').innerText(), /Худи или шерстяной свитер и плотные джинсы/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('weathernow-wardrobe-style')), 'men');
+  while (await page.locator('.weather-toast__close').count()) {
+    await page.locator('.weather-toast__close').first().click();
+  }
+  await page.locator('#wardrobe-container').screenshot({ path: path.join(screenshotDir, 'outfit-390.png'), animations: 'disabled' });
+
+  // Exercise all illustrated conditions with deterministic local hour, not a live forecast.
+  await page.evaluate(() => document.querySelector('.weather-hero').scrollIntoView());
+  const hero = page.locator('.weather-hero');
+  const weatherScenes = [
+    [800, 12, 'clear', 'day', 'scene-breeze'],
+    [800, 23, 'clear', 'night', 'scene-twinkle'],
+    [803, 12, 'cloudy', 'day', 'scene-breeze'],
+    [501, 12, 'rain', 'day', 'scene-rain'],
+    [211, 12, 'thunder', 'day', 'scene-rain'],
+    [601, 12, 'snow', 'day', 'scene-snow'],
+    [741, 12, 'fog', 'day', 'scene-breeze']
+  ];
+  for (const [code, hour, scene, period, motion] of weatherScenes) {
+    await page.evaluate(([code, hour]) => {
+      const now = new Date();
+      const offset = (hour - now.getUTCHours()) * 3600;
+      updateWeatherTheme(code, offset, 7, 650, 220);
+    }, [code, hour]);
+    assert.equal(await hero.getAttribute('data-weather'), scene);
+    assert.equal(await hero.getAttribute('data-time-of-day'), period);
+    assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), motion);
+    assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ridges\.svg/);
+    await hero.screenshot({ path: path.join(screenshotDir, `scene-${scene}-${period}-390.png`), animations: 'disabled' });
+  }
+  await page.evaluate(() => syncWeatherAnimationVisibility(false));
+  assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationPlayState), 'paused');
+  await page.evaluate(() => syncWeatherAnimationVisibility(true));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+  assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ridges\.svg/);
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');
