@@ -3010,14 +3010,13 @@ body {
 }
 
 
-/* Суточное движение небесных тел */
-.sun,
-.moon {
-    transition:
-        left 8s cubic-bezier(.22,.61,.36,1),
-        top 8s cubic-bezier(.22,.61,.36,1),
-        opacity 1.8s ease,
-        transform 1.8s ease;
+/* Keep celestial positions composited; left and top never change after paint. */
+#sky .sun,
+#sky .moon {
+    top: 0;
+    left: 0;
+    right: auto;
+    transition: opacity 1.8s ease, transform 8s cubic-bezier(.22,.61,.36,1);
 }
 
 .stars-container {
@@ -4009,7 +4008,7 @@ body.theme-night #sky .moon {
             rgba(192, 218, 255, var(--moon-halo-opacity, .38)),
         inset -10px -5px 25px rgba(0, 0, 0, .2),
         inset 5px 5px 15px rgba(255, 255, 255, .6);
-    transition: filter 1.2s ease, box-shadow 1.2s ease;
+    transition: opacity 1.8s ease, transform 8s cubic-bezier(.22,.61,.36,1), filter 1.2s ease, box-shadow 1.2s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

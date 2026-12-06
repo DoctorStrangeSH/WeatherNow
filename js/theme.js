@@ -252,16 +252,12 @@ function updateSkyElements(timeOfDay) {
   const moonHour = hour < 5 ? hour + 24 : hour;
   const moonPosition = getSkyArcPosition(moonHour, 20, 29);
 
-  sun.style.left = `${sunPosition.x}%`;
-  sun.style.right = 'auto';
-  sun.style.top = `${sunPosition.y}%`;
+  // The sky fills the viewport. Move the decorative bodies on the compositor
+  // instead of changing layout coordinates, which counted as page shifts.
+  sun.style.transform = `translate(${sunPosition.x}vw, ${sunPosition.y}vh) translate(-50%, -50%)`;
   sun.style.opacity = sunVisible ? (timeOfDay === 'evening' ? '0.5' : '0.72') : '0';
-  sun.style.transform = 'translate(-50%, -50%)';
-  moon.style.left = `${moonPosition.x}%`;
-  moon.style.right = 'auto';
-  moon.style.top = `${moonPosition.y}%`;
+  moon.style.transform = `translate(${moonPosition.x}vw, ${moonPosition.y}vh) translate(-50%, -50%)`;
   moon.style.opacity = timeOfDay === 'night' ? '0.94' : '0';
-  moon.style.transform = 'translate(-50%, -50%)';
   const lunarPhase = getMoonPhase();
   moon.dataset.phase = lunarPhase.name;
   moon.setAttribute('role', 'img');

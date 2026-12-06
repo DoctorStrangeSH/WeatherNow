@@ -523,6 +523,10 @@ test('moon accessibility follows visibility and exposes the current lunar phase'
   };
   const context = loadInBrowserContext(themeSource, { document });
   vm.runInContext('updateSkyElements("day")', context);
+  assert.match(sun.style.transform, /^translate\([\d.]+vw, [\d.]+vh\) translate\(-50%, -50%\)$/);
+  assert.match(moon.style.transform, /^translate\([\d.]+vw, [\d.]+vh\) translate\(-50%, -50%\)$/);
+  assert.equal(sun.style.left, undefined);
+  assert.equal(moon.style.top, undefined);
   assert.equal(moon.attributes.role, 'img');
   assert.equal(moon.attributes['aria-hidden'], 'true', 'The hidden daytime moon is not announced');
   assert.match(moon.attributes['aria-label'], /^Луна: /);
