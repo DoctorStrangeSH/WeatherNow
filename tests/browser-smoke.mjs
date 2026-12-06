@@ -19,10 +19,12 @@ const MIME_TYPES = {
 };
 
 function createWeather(city) {
-  const berlin = city.toLocaleLowerCase().includes('berlin');
+  const lower = city.toLocaleLowerCase();
+  const berlin = lower.includes('berlin');
+  const petersburg = /petersburg|петербург/.test(lower);
   return {
-    name: berlin ? 'Berlin' : 'Москва',
-    coord: berlin ? { lat: 52.52, lon: 13.405 } : { lat: 55.7558, lon: 37.6173 },
+    name: berlin ? 'Berlin' : petersburg ? 'Санкт-Петербург' : 'Москва',
+    coord: berlin ? { lat: 52.52, lon: 13.405 } : petersburg ? { lat: 59.9386, lon: 30.3141 } : { lat: 55.7558, lon: 37.6173 },
     weather: [{ id: 800, main: 'Clear', description: 'ясно' }],
     main: {
       temp: berlin ? 12 : 8,
@@ -108,9 +110,13 @@ try {
       constructor(title, options) { window.__weatherNotifications.push({ title, options }); }
     }
     Object.defineProperty(window, 'Notification', { configurable: true, value: TestNotification });
+    window.__weatherGeolocationCalls = 0;
     Object.defineProperty(navigator, 'geolocation', {
       configurable: true,
-      value: { getCurrentPosition(_success, error) { error({ code: 1, message: 'Permission denied' }); } }
+      value: { getCurrentPosition(_success, error) {
+        window.__weatherGeolocationCalls += 1;
+        error({ code: 1, message: 'Permission denied' });
+      } }
     });
   });
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -170,6 +176,19 @@ try {
 
   assert.match(await page.locator('#main-city').innerText(), /Москва, RU/);
   assert.equal(await page.locator('#main-temp').innerText(), '8°C');
+  assert.equal(await page.evaluate(() => window.__weatherGeolocationCalls), 0, 'No location permission prompt at startup');
+  const geoButton = page.getByRole('button', { name: 'Определить город' });
+  await geoButton.click();
+  assert.equal(await page.evaluate(() => window.__weatherGeolocationCalls), 1, 'Location requested only after explicit click');
+  assert.match(await page.locator('#main-city').innerText(), /Москва, RU/, 'Denial leaves the weather visible');
+  const locationNotice = page.locator('.weather-toast').filter({ hasText: 'Не удалось определить местоположение' });
+  assert.ok(await locationNotice.isVisible(), 'Denied location offers a visible fallback');
+  await locationNotice.getByRole('button', { name: 'Закрыть сообщение' }).click();
+  assert.equal(await locationNotice.count(), 0, 'Local toast can be dismissed without Bootstrap JS');
+  await page.evaluate(() => showToast('<strong>проверка</strong>', 'danger'));
+  const plainNotice = page.locator('.weather-toast').filter({ hasText: '<strong>проверка</strong>' });
+  assert.equal(await plainNotice.locator('strong').count(), 0, 'Toast displays messages as text');
+  await plainNotice.getByRole('button', { name: 'Закрыть сообщение' }).click();
   assert.equal(await page.locator('.weather-hero').getAttribute('data-load-state'), 'ready');
   await page.waitForFunction(() => document.querySelector('#forecast-container')?.children.length > 0);
   assert.ok(await page.locator('#hourly-container').count() === 1, 'hourly forecast container is present');
@@ -1100,6 +1119,14 @@ try {
   assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Berlin'));
   assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Berlin'));
   assert.ok(workerRequests.every(url => !url.searchParams.has('appid')), 'Browser requests must never expose an upstream API key');
+
+  await citySearch.fill('Санкт');
+  const petersburg = page.locator('#search-results-mobile').getByRole('option', { name: /Санкт-Петербург/ });
+  await petersburg.click();
+  await page.waitForFunction(() => document.querySelector('#main-city')?.textContent.includes('Санкт-Петербург, RU'));
+  await page.waitForFunction(() => document.querySelector('#forecast-container')?.dataset.state === 'ready');
+  assert.equal(await page.locator('#search-results-mobile').isVisible(), false, 'Selected city closes mobile suggestions');
+  await page.screenshot({ path: path.join(screenshotDir, 'saint-petersburg-390.png'), fullPage: true });
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');

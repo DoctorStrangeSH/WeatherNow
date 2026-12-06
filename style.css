@@ -4076,3 +4076,48 @@ body.theme-night #sky .moon {
         transition: none !important;
     }
 }
+
+/* Local notifications: no dependency on Bootstrap's JavaScript bundle. */
+.weather-toasts {
+    position: fixed;
+    z-index: 1090;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    display: grid;
+    gap: .55rem;
+    width: min(25rem, calc(100vw - 2rem));
+    pointer-events: none;
+}
+.weather-toast {
+    pointer-events: auto;
+    border: 1px solid #49627c;
+    border-inline-start: 4px solid #75bbec;
+    border-radius: .75rem;
+    background: #152840;
+    color: #f0f7ff;
+    box-shadow: 0 8px 26px rgb(1 9 23 / 32%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .25rem .4rem .25rem .8rem;
+    overflow-wrap: anywhere;
+}
+.weather-toast--success { border-inline-start-color: #9ce2b7; }
+.weather-toast--warning { border-inline-start-color: #ffce81; }
+.weather-toast--danger { border-inline-start-color: #ff9999; }
+.weather-toast__close {
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+    color: inherit;
+    border: 0;
+    border-radius: .45rem;
+    background: transparent;
+    font-size: 1.4rem;
+}
+.weather-toast__close:hover { background: rgb(255 255 255 / 12%); }
+.weather-toast__close:focus-visible { outline: 2px solid #f1d492; outline-offset: -2px; }
+@media (max-width: 767.98px) {
+    .weather-toasts { bottom: max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem)); }
+}

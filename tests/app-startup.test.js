@@ -5,85 +5,104 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const appSource = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+const weather = (name, lat = 52.52, lon = 13.4) => ({ name, coord: { lat, lon } });
 
-function createAppHarness() {
-  let resolveDefaultWeather;
-  let geoSuccess;
-  let geoError;
+function createAppHarness(available = true) {
+  const requests = [];
+  const geo = [];
   const renderedCities = [];
+  const notices = [];
   const cityLabel = { textContent: '' };
-  const retryButton = { classList: { add() {}, remove() {} } };
-
+  const button = {
+    hidden: true, disabled: false,
+    setAttribute() {}, removeAttribute() {}
+  };
   const context = vm.createContext({
-    navigator: {
-      geolocation: {
-        getCurrentPosition(success, error, options) {
-          geoSuccess = success;
-          geoError = error;
-          context.geolocationOptions = options;
-        },
-      },
-    },
+    navigator: available ? { geolocation: {
+      getCurrentPosition(success, error, options) { geo.push({ success, error, options }); }
+    } } : {},
     document: {
       addEventListener() {},
+      querySelector() { return null; },
       getElementById(id) {
         if (id === 'main-city') return cityLabel;
-        if (id === 'retry-geo-btn') return retryButton;
+        if (id === 'retry-geo-btn') return button;
         return null;
       },
     },
     CONFIG: { DEFAULT_CITY: 'Berlin' },
-    currentWeatherRequestId: 0,
-    forecastRequestId: 0,
-    currentLat: null,
-    currentLon: null,
-    fetchWeather(city) {
-      context.requestedCity = city;
-      return new Promise(resolve => { resolveDefaultWeather = resolve; });
-    },
-    getCityByCoords: async () => ({
-      name: 'Frankfurt',
-      coord: { lat: 50.11, lon: 8.68 },
-    }),
-    renderCurrentWeather(data) {
-      renderedCities.push(data.name);
-    },
+    currentWeatherRequestId: 0, forecastRequestId: 0, currentWeatherCityName: '',
+    currentLat: null, currentLon: null,
+    fetchWeather(city) { return new Promise(resolve => requests.push({ city, resolve })); },
+    getCityByCoords: async () => weather('Frankfurt', 50.11, 8.68),
+    renderCurrentWeather(data) { renderedCities.push(data.name); context.currentWeatherCityName = data.name; },
     updateRainMap() {},
-    restoreCachedWeather() { return false; },
+    closeSearchResults() {},
+    showToast(message) { notices.push(message); }
   });
-
   vm.runInContext(appSource, context);
-  return {
-    context,
-    renderedCities,
-    resolveDefaultWeather: data => resolveDefaultWeather(data),
-    resolveGeolocation: () => geoSuccess({ coords: { latitude: 50.11, longitude: 8.68 } }),
-    rejectGeolocation: () => geoError(),
-  };
+  return { context, requests, geo, renderedCities, notices, button };
 }
 
 const flushPromises = () => new Promise(resolve => setImmediate(resolve));
 
-test('default city loads while the geolocation prompt is still pending', async () => {
+test('startup loads the default city without asking for location', async () => {
   const app = createAppHarness();
-  await app.context.initApp();
-
-  assert.equal(app.context.requestedCity, 'Berlin');
-  app.resolveDefaultWeather({ name: 'Berlin', coord: { lat: 52.52, lon: 13.4 } });
-  await flushPromises();
-
+  const init = app.context.initApp();
+  assert.equal(app.requests[0].city, 'Berlin');
+  assert.equal(app.geo.length, 0);
+  assert.equal(app.button.hidden, false);
+  app.requests[0].resolve(weather('Berlin'));
+  await init;
   assert.deepEqual(app.renderedCities, ['Berlin']);
 });
 
-test('late default-city response cannot overwrite a successful geolocation result', async () => {
+test('explicit location has priority over the initial default-city request', async () => {
   const app = createAppHarness();
-  await app.context.initApp();
-
-  app.resolveGeolocation();
-  await flushPromises();
+  const init = app.context.initApp();
+  app.context.retryGeolocation();
+  app.context.retryGeolocation();
+  assert.equal(app.geo.length, 1, 'button cannot start duplicate location requests');
+  assert.equal(app.geo[0].options.enableHighAccuracy, false);
+  await app.geo[0].success({ coords: { latitude: 50.11, longitude: 8.68 } });
+  assert.equal(app.button.disabled, false);
+  app.requests[0].resolve(weather('Berlin'));
+  await init;
   assert.deepEqual(app.renderedCities, ['Frankfurt']);
+});
 
-  app.resolveDefaultWeather({ name: 'Berlin', coord: { lat: 52.52, lon: 13.4 } });
+test('denial keeps the current city and does not ask on a subsequent refresh', async () => {
+  const app = createAppHarness();
+  const init = app.context.initApp();
+  app.requests[0].resolve(weather('Berlin'));
+  await init;
+  app.context.retryGeolocation();
+  app.geo[0].error();
+  assert.equal(app.button.disabled, false);
+  assert.equal(app.notices.length, 1);
+  assert.deepEqual(app.renderedCities, ['Berlin']);
+  assert.equal(app.requests.length, 1, 'avoid a redundant weather fetch on denial');
+});
+
+test('a later search selection supersedes pending geolocation', async () => {
+  const app = createAppHarness();
+  const init = app.context.initApp();
+  app.requests[0].resolve(weather('Berlin'));
+  await init;
+  app.context.retryGeolocation();
+  const selection = app.context.loadCityWeather('Hamburg');
+  app.requests[1].resolve(weather('Hamburg'));
+  await selection;
+  await app.geo[0].success({ coords: { latitude: 50.11, longitude: 8.68 } });
   await flushPromises();
-  assert.deepEqual(app.renderedCities, ['Frankfurt']);
+  assert.deepEqual(app.renderedCities, ['Berlin', 'Hamburg']);
+});
+
+test('browsers without geolocation can still load and search weather', async () => {
+  const app = createAppHarness(false);
+  const init = app.context.initApp();
+  assert.equal(app.button.hidden, true);
+  app.requests[0].resolve(weather('Berlin'));
+  await init;
+  assert.deepEqual(app.renderedCities, ['Berlin']);
 });

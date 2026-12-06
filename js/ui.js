@@ -338,32 +338,39 @@ function showToast(message, type = 'info') {
   if (!container) {
     container = document.createElement('div');
     container.id = 'toast-container';
-    container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
-    container.style.zIndex = '9999';
+    container.className = 'weather-toasts';
     document.body.appendChild(container);
   }
 
-  const colors = {
-    success: 'bg-success text-white',
-    danger: 'bg-danger text-white',
-    info: 'bg-info text-white',
-    warning: 'bg-warning text-dark'
+  const toast = document.createElement('div');
+  const kind = ['success', 'danger', 'warning'].includes(type) ? type : 'info';
+  toast.className = `weather-toast weather-toast--${kind}`;
+  const content = document.createElement('span');
+  content.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+  content.textContent = String(message ?? '');
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'weather-toast__close';
+  close.setAttribute('aria-label', 'Закрыть сообщение');
+  close.textContent = '×';
+  toast.append(content, close);
+  container.appendChild(toast);
+
+  let timer;
+  const dismiss = () => {
+    clearTimeout(timer);
+    toast.remove();
   };
-
-  const toastEl = document.createElement('div');
-  toastEl.className = `toast align-items-center border-0 shadow-lg ${colors[type] || colors.info}`;
-  toastEl.setAttribute('role', 'alert');
-  toastEl.innerHTML = `
-    <div class="d-flex">
-      <div class="toast-body">${message}</div>
-      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Закрыть"></button>
-    </div>
-  `;
-
-  container.appendChild(toastEl);
-  const toast = new bootstrap.Toast(toastEl, { delay: 3000 });
-  toast.show();
-  toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+  const schedule = () => {
+    clearTimeout(timer);
+    if (!toast.matches(':hover, :focus-within')) timer = setTimeout(dismiss, kind === 'danger' ? 10000 : 6000);
+  };
+  close.addEventListener('click', dismiss);
+  toast.addEventListener('pointerenter', () => clearTimeout(timer));
+  toast.addEventListener('pointerleave', schedule);
+  toast.addEventListener('focusin', () => clearTimeout(timer));
+  toast.addEventListener('focusout', () => queueMicrotask(schedule));
+  schedule();
 }
 
 window.addEventListener('beforeunload', () => {

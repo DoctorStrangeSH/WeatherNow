@@ -10,52 +10,60 @@ document.addEventListener('DOMContentLoaded', () => {
   initApp();
 });
 
-async function initApp() {
+function initApp() {
+  const geoButton = document.getElementById('retry-geo-btn');
+  if (geoButton) geoButton.hidden = !navigator.geolocation;
   const requestId = ++currentWeatherRequestId;
   forecastRequestId += 1;
-
-  if (navigator.geolocation) {
-    const cityLabel = document.getElementById('main-city');
-    if (cityLabel) cityLabel.textContent = 'Определяем город...';
-
-    // Start the default-city request immediately instead of waiting for the
-    // geolocation permission prompt or its 15-second timeout.
-    let geolocationResolved = false;
-    loadDefaultCity(requestId, () => !geolocationResolved);
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        geolocationResolved = true;
-        try {
-          const data = await getCityByCoords(pos.coords.latitude, pos.coords.longitude);
-          if (requestId !== currentWeatherRequestId) return;
-
-          currentLat = data.coord.lat;
-          currentLon = data.coord.lon;
-          renderCurrentWeather(data);
-          updateRainMap(currentLat, currentLon);
-          const retryBtn = document.getElementById('retry-geo-btn');
-          if (retryBtn) retryBtn.classList.add('d-none');
-        } catch {
-          if (requestId === currentWeatherRequestId) loadDefaultCity(requestId);
-        }
-      },
-      () => {
-        const retryBtn = document.getElementById('retry-geo-btn');
-        if (retryBtn) retryBtn.classList.remove('d-none');
-      },
-      { timeout: 15000, enableHighAccuracy: true, maximumAge: 300000 }
-    );
-  } else {
-    loadDefaultCity(requestId);
-  }
+  return loadDefaultCity(requestId);
 }
 
 function retryGeolocation() {
-  showToast('Запрашиваю геолокацию...', 'info');
-  const retryBtn = document.getElementById('retry-geo-btn');
-  if (retryBtn) retryBtn.classList.add('d-none');
-  initApp();
+  const geo = navigator.geolocation;
+  if (!geo) {
+    showToast('Геолокация недоступна. Выберите город через поиск.', 'info');
+    return;
+  }
+  const geoButton = document.getElementById('retry-geo-btn');
+  if (geoButton?.disabled) return;
+  const requestId = ++currentWeatherRequestId;
+  forecastRequestId += 1;
+  if (geoButton) {
+    geoButton.disabled = true;
+    geoButton.setAttribute('aria-busy', 'true');
+  }
+  const finish = () => {
+    if (!geoButton) return;
+    geoButton.disabled = false;
+    geoButton.removeAttribute('aria-busy');
+  };
+  const failed = () => {
+    finish();
+    if (requestId !== currentWeatherRequestId) return;
+    showToast('Не удалось определить местоположение. Можно выбрать город через поиск.', 'info');
+    // Keep an already rendered city. Restore the default only if this
+    // request superseded the very first load, before any city appeared.
+    if (!currentWeatherCityName) loadDefaultCity(requestId);
+  };
+  try {
+    geo.getCurrentPosition(async ({ coords }) => {
+      if (requestId !== currentWeatherRequestId) { finish(); return; }
+      try {
+        const data = await getCityByCoords(coords.latitude, coords.longitude);
+        if (requestId !== currentWeatherRequestId) return;
+        currentLat = data.coord.lat;
+        currentLon = data.coord.lon;
+        renderCurrentWeather(data);
+        updateRainMap(currentLat, currentLon);
+      } catch {
+        failed();
+      } finally {
+        finish();
+      }
+    }, failed, { timeout: 8000, enableHighAccuracy: false, maximumAge: 300000 });
+  } catch {
+    failed();
+  }
 }
 
 async function loadDefaultCity(requestId = ++currentWeatherRequestId, canApply = () => true) {
@@ -73,8 +81,6 @@ async function loadDefaultCity(requestId = ++currentWeatherRequestId, canApply =
     if (restoreCachedWeather(CONFIG.DEFAULT_CITY)) return;
     const cityLabel = document.getElementById('main-city');
     if (cityLabel) cityLabel.textContent = 'Не удалось загрузить';
-    const retryBtn = document.getElementById('retry-geo-btn');
-    if (retryBtn) retryBtn.classList.remove('d-none');
   }
 }
 

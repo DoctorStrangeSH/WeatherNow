@@ -803,7 +803,8 @@ test('switching cities resets missing timezone, wind and fog inputs instead of r
 
 test('new city and geolocation requests invalidate pending forecasts immediately', () => {
   const source = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
-  assert.match(source, /async function initApp\(\)\s*\{\s*const requestId = \+\+currentWeatherRequestId;\s*forecastRequestId \+= 1;/);
+  assert.match(source, /function initApp\(\)\s*\{[^}]*?\+\+currentWeatherRequestId;\s*forecastRequestId \+= 1;/);
+  assert.match(source, /function retryGeolocation\(\)[\s\S]*?\+\+currentWeatherRequestId;\s*forecastRequestId \+= 1;/);
   assert.match(source, /async function loadCityWeather\(city\)\s*\{\s*const requestId = \+\+currentWeatherRequestId;\s*forecastRequestId \+= 1;/);
   assert.match(source, /if \(requestId !== currentWeatherRequestId\) return;/);
 });
