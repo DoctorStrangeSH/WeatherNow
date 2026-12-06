@@ -1077,7 +1077,16 @@ try {
   await page.screenshot({ path: path.join(screenshotDir, 'mobile-map-390.png'), fullPage: true });
 
   await page.evaluate(() => showScreen('home'));
-  await page.locator('#favorite-btn').click();
+  const favorite = page.locator('#favorite-btn');
+  assert.equal(await favorite.getAttribute('aria-pressed'), 'false');
+  assert.match(await favorite.locator('.wn-icon').evaluate(node => getComputedStyle(node).maskImage), /heart\.png/);
+  const cityHomeButton = await favorite.boundingBox();
+  const heart = await favorite.locator('.wn-icon').boundingBox();
+  assert.ok(Math.abs((cityHomeButton.x + cityHomeButton.width / 2) - (heart.x + heart.width / 2)) <= 1);
+  assert.ok(Math.abs((cityHomeButton.y + cityHomeButton.height / 2) - (heart.y + heart.height / 2)) <= 1);
+  await favorite.click();
+  assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+  assert.match(await favorite.locator('.wn-icon').evaluate(node => getComputedStyle(node).maskImage), /heart-fill\.png/);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('weathernow-favorites') || '[]').some(city => city.name === 'Berlin'));
   await page.evaluate(() => showScreen('favorites'));
   await page.waitForSelector('.favorite-city-card');
@@ -1097,7 +1106,17 @@ try {
     return results && results.textContent.includes('Санкт-Петербург');
   });
   assert.match(await page.locator('#search-results-mobile').innerText(), /Санкт-Петербург/);
+  assert.equal(await citySearch.evaluate(input => getComputedStyle(input).outlineStyle), 'none');
+  assert.equal(await citySearch.evaluate(input => getComputedStyle(input.closest('.city-search-field')).outlineStyle), 'solid');
   await page.screenshot({ path: path.join(screenshotDir, 'city-search-390.png'), fullPage: true });
+  const clearCitySearch = page.locator('[data-clear-search="mobile-search"]');
+  assert.ok(await clearCitySearch.isVisible(), 'Clear appears while editing the query');
+  await clearCitySearch.click();
+  assert.equal(await citySearch.inputValue(), '');
+  assert.equal(await citySearch.getAttribute('aria-expanded'), 'false');
+  assert.equal(await clearCitySearch.isVisible(), false);
+  assert.equal(await citySearch.evaluate(input => document.activeElement === input), true);
+  assert.equal(await page.locator('#search-results-mobile').isVisible(), false);
 
   await navigation.getByRole('button', { name: 'Уведомления', exact: true }).click();
   await page.waitForSelector('#notification-settings-dialog[open]');

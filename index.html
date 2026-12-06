@@ -55,27 +55,28 @@
                     </a>
 
                     <div class="search-wrapper position-relative d-none d-lg-block">
-                        <div class="input-group">
-                            <span class="input-group-text glass-search" aria-hidden="true"><i class="bi bi-search"></i></span>
-                            <input type="text" class="form-control glass-search" id="header-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
-                                placeholder="Поиск города" aria-label="Поиск города" aria-controls="search-results" autocomplete="off">
+                        <div class="city-search-field" role="search" aria-label="Поиск города">
+                            <span class="wn-icon wn-icon--search" aria-hidden="true"></span>
+                            <input type="text" class="city-search-input" inputmode="search" enterkeyhint="search" id="header-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                                placeholder="Найти город" aria-label="Поиск города" aria-controls="search-results" autocomplete="off">
+                            <button class="city-search-clear" data-clear-search="header-search" type="button" aria-label="Очистить поиск" hidden><span class="wn-icon wn-icon--close" aria-hidden="true"></span></button>
                         </div>
                         <div id="search-results" class="search-results glass-card rounded-3 p-2" role="listbox"
                             aria-label="Результаты поиска" style="display: none;"></div>
                     </div>
                     <nav class="weather-navigation" aria-label="Разделы WeatherNow">
                         <button class="weather-nav-tab" type="button" aria-current="page" data-nav-screen="home" onclick="showScreen('home')">
-                            <i class="bi bi-house" aria-hidden="true"></i><span>Погода</span>
+                            <span class="wn-icon wn-icon--home" aria-hidden="true"></span><span>Погода</span>
                         </button>
                         <button class="weather-nav-tab" type="button" data-nav-screen="rainmap" onclick="showScreen('rainmap')">
-                            <i class="bi bi-map" aria-hidden="true"></i><span>Карта</span>
+                            <span class="wn-icon wn-icon--map" aria-hidden="true"></span><span>Карта</span>
                         </button>
                         <button class="weather-nav-tab" type="button" data-nav-screen="favorites" onclick="showScreen('favorites')">
-                            <i class="bi bi-heart" aria-hidden="true"></i><span>Избранное</span>
+                            <span class="wn-icon wn-icon--heart" aria-hidden="true"></span><span>Избранное</span>
                         </button>
                         <button class="weather-nav-tab" type="button" aria-haspopup="dialog" aria-controls="notification-settings-dialog"
                             onclick="openWeatherNotificationSettings()">
-                            <i class="bi bi-bell" aria-hidden="true"></i><span>Уведомления</span>
+                            <span class="wn-icon wn-icon--bell" aria-hidden="true"></span><span>Уведомления</span>
                         </button>
                     </nav>
                 </div>
@@ -96,10 +97,11 @@
         <!-- Мобильный поиск -->
         <div class="d-lg-none px-3 pt-2 pb-1">
             <div class="search-wrapper-mobile position-relative">
-                <div class="input-group">
-                    <span class="input-group-text glass-search"><i class="bi bi-search"></i></span>
-                    <input type="text" class="form-control glass-search" id="mobile-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
-                        placeholder="Поиск города..." aria-label="Поиск города" aria-controls="search-results-mobile" autocomplete="off">
+                <div class="city-search-field" role="search" aria-label="Поиск города">
+                    <span class="wn-icon wn-icon--search" aria-hidden="true"></span>
+                    <input type="text" class="city-search-input" inputmode="search" enterkeyhint="search" id="mobile-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                        placeholder="Найти город" aria-label="Поиск города" aria-controls="search-results-mobile" autocomplete="off">
+                    <button class="city-search-clear" data-clear-search="mobile-search" type="button" aria-label="Очистить поиск" hidden><span class="wn-icon wn-icon--close" aria-hidden="true"></span></button>
                 </div>
                 <div id="search-results-mobile" class="search-results glass-card rounded-3 p-2" role="listbox"
                     aria-label="Результаты поиска" style="display: none;">
@@ -122,9 +124,9 @@
                                     ТЕКУЩАЯ ПОГОДА
                                 </div>
 
-                                <button class="weather-favorite" id="favorite-btn" type="button" aria-label="Добавить город в избранное"
+                                <button class="weather-favorite" id="favorite-btn" type="button" aria-label="Избранный город" aria-pressed="false"
                                     title="Добавить в избранное">
-                                    <i class="bi bi-heart fs-5" aria-hidden="true"></i>
+                                    <span class="wn-icon wn-icon--heart" aria-hidden="true"></span>
                                 </button>
 
                                 <h1 class="weather-hero__temperature" id="main-temp">--°C</h1>

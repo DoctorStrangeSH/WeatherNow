@@ -114,6 +114,11 @@ const US_CITIES = {
   'хелена': 'Helena'
 };
 
+function syncSearchClear(input) {
+  const button = input?.parentElement?.querySelector('.city-search-clear');
+  if (button) button.hidden = !input.value;
+}
+
 function setupSearch() {
   const inputs = [
     { input: document.getElementById('header-search'), resultsId: 'search-results' },
@@ -132,7 +137,18 @@ function setupSearch() {
     input.setAttribute('aria-expanded', 'false');
     input.setAttribute('aria-autocomplete', 'list');
 
+    const clearButton = input.parentElement?.querySelector('.city-search-clear');
+    clearButton?.addEventListener('click', () => {
+      input.value = '';
+      closeSearchResults();
+      // Keep focus in the search field rather than on the button becoming hidden.
+      input.focus();
+      syncSearchClear(input);
+    });
+    syncSearchClear(input);
+
     input.addEventListener('input', () => {
+      syncSearchClear(input);
       clearTimeout(searchTimeout);
       const query = input.value.trim();
 
@@ -163,6 +179,7 @@ function setupSearch() {
       const localMatch = searchLocalDictionary(query)[0];
       loadCityWeather(localMatch ? localMatch.name : query);
       input.value = '';
+      syncSearchClear(input);
       closeSearchResults();
     });
 
@@ -173,7 +190,7 @@ function setupSearch() {
   });
 
   document.addEventListener('click', event => {
-    if (!event.target.closest('.search-results') && !event.target.closest('#header-search, #mobile-search')) {
+    if (!event.target.closest('.search-results, .city-search-field')) {
       closeSearchResults();
     }
   });
@@ -355,7 +372,10 @@ function handleSearchClick(cityName, resultsId) {
   const inputId = resultsId === 'search-results' ? 'header-search' : 'mobile-search';
   const input = document.getElementById(inputId);
 
-  if (input) input.value = '';
+  if (input) {
+    input.value = '';
+    syncSearchClear(input);
+  }
   closeSearchResults();
 }
 

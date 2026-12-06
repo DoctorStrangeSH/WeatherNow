@@ -75,15 +75,9 @@ function updateFavoriteButton(cityName, isFav) {
   const btn = document.getElementById('favorite-btn');
   if (!btn) return;
   
-  if (isFav || isFavorite(cityName)) {
-    btn.innerHTML = '<i class="bi bi-heart-fill text-danger fs-4" aria-hidden="true"></i>';
-    btn.title = 'Удалить из избранного';
-    btn.setAttribute('aria-label', 'Удалить город из избранного');
-  } else {
-    btn.innerHTML = '<i class="bi bi-heart fs-4" aria-hidden="true"></i>';
-    btn.title = 'Добавить в избранное';
-    btn.setAttribute('aria-label', 'Добавить город в избранное');
-  }
+  const saved = Boolean(isFav || isFavorite(cityName));
+  btn.setAttribute('aria-pressed', String(saved));
+  btn.title = saved ? 'Удалить из избранного' : 'Добавить в избранное';
 }
 
 function renderFavorites() {
