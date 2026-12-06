@@ -1,377 +1,242 @@
-// ============================================
-// WeatherNow — Гардероб (мужское и женское)
-// ============================================
+const WARDROBE_PRESETS = {
+  universal: 'Общий',
+  women: 'Женский',
+  men: 'Мужской'
+};
+const WARDROBE_STYLE_KEY = 'weathernow-wardrobe-style';
 
-function getWardrobeRecommendation(temp, feelsLike, weatherCode, windSpeed, humidity, precipProb) {
-  const feelsTemp = feelsLike !== undefined ? feelsLike : temp;
-  
-  // Определяем сезон и категорию
-  let category;
-  if (feelsTemp >= 28) category = 'very_hot';
-  else if (feelsTemp >= 22) category = 'hot';
-  else if (feelsTemp >= 16) category = 'warm';
-  else if (feelsTemp >= 10) category = 'mild';
-  else if (feelsTemp >= 3) category = 'cool';
-  else if (feelsTemp >= -5) category = 'cold';
-  else if (feelsTemp >= -15) category = 'very_cold';
-  else category = 'extreme_cold';
-  
-  const isRainy = (weatherCode >= 300 && weatherCode < 600);
-  const isStormy = (weatherCode >= 200 && weatherCode < 300);
-  const isSnowy = (weatherCode >= 600 && weatherCode < 700);
-  const isWindy = windSpeed > 8;
-  const isFoggy = (weatherCode >= 700 && weatherCode < 800);
-  
+const WARDROBE_LAYERS = [
+  { min: 27, category: 'Жарко',
+    universal: 'Футболка или лёгкая рубашка, шорты или лёгкие брюки',
+    women: 'Льняное платье свободного кроя или топ и лёгкие брюки',
+    men: 'Льняная рубашка или футболка и лёгкие шорты',
+    upper: '', shoes: 'Лёгкие кеды или сандалии', extra: 'Панама или кепка' },
+  { min: 18, category: 'Тепло',
+    universal: 'Футболка или рубашка и лёгкие брюки',
+    women: 'Рубашка и прямые брюки или лёгкое платье',
+    men: 'Футболка или поло и лёгкие чиносы',
+    upper: '', shoes: 'Лёгкие кеды или удобные кроссовки' },
+  { min: 10, category: 'Свежо',
+    universal: 'Лонгслив или тонкий свитер',
+    women: 'Водолазка и прямые джинсы или тонкий джемпер и плотные брюки',
+    men: 'Лонгслив или тонкий джемпер и джинсы',
+    upper: 'Лёгкая куртка или ветровка', shoes: 'Кроссовки или закрытые ботинки' },
+  { min: 3, category: 'Прохладно',
+    universal: 'Свитер или худи и плотные брюки',
+    women: 'Тёплый джемпер и плотные брюки',
+    men: 'Худи или шерстяной свитер и плотные джинсы',
+    upper: 'Утеплённая куртка или пальто', shoes: 'Плотные ботинки с нескользкой подошвой' },
+  { min: -5, category: 'Холодно',
+    universal: 'Тёплый свитер и утеплённые брюки',
+    women: 'Шерстяной джемпер и утеплённые прямые брюки',
+    men: 'Флисовый джемпер и утеплённые брюки',
+    upper: 'Тёплая зимняя куртка или пуховик', shoes: 'Утеплённые ботинки с нескользкой подошвой',
+    extra: 'Шапка и перчатки' },
+  { min: -Infinity, category: 'Очень холодно',
+    universal: 'Термобельё и тёплый слой',
+    women: 'Термобельё, шерстяной джемпер и утеплённые брюки',
+    men: 'Термобельё, флис и утеплённые брюки',
+    upper: 'Длинный пуховик или тёплая зимняя парка',
+    shoes: 'Зимние ботинки с нескользкой подошвой', extra: 'Шапка, тёплые перчатки и бафф' }
+];
+
+let wardrobeCurrent = null;
+let wardrobeForecast = null;
+let wardrobeAdvice = null;
+
+function wardrobeNumber(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function wardrobeCondition(code) {
+  if (!Number.isInteger(wardrobeNumber(code))) return null;
+  code = Number(code);
+  if (code >= 200 && code < 300) return 'thunder';
+  if (code === 511 || (code >= 611 && code <= 616)) return 'mixed';
+  if ((code >= 300 && code < 400) || (code >= 500 && code < 600)) return 'rain';
+  if (code >= 600 && code < 700) return 'snow';
+  if (code === 701 || code === 741) return 'fog';
+  if (code >= 700 && code <= 804) return 'other';
+  return null;
+}
+
+function wardrobeIsWet(condition) {
+  return ['thunder', 'mixed', 'rain', 'snow'].includes(condition);
+}
+
+function getWardrobeRecommendation(temp, feelsLike, weatherCode, windSpeed, options = {}) {
+  const measured = wardrobeNumber(temp);
+  const perceived = wardrobeNumber(feelsLike);
+  const drivingTemperature = perceived ?? measured;
+  if (drivingTemperature === null) return null;
+  const style = Object.hasOwn(WARDROBE_PRESETS, options.style) ? options.style : 'universal';
+  const condition = wardrobeCondition(weatherCode);
+  const wind = wardrobeNumber(windSpeed);
+  const gust = wardrobeNumber(options.gust);
+  const windy = (wind !== null && wind >= 8) || (gust !== null && gust >= 13);
+  const wet = wardrobeIsWet(condition);
+  const icy = condition === 'mixed' || condition === 'snow';
+  const layer = WARDROBE_LAYERS.find(item => drivingTemperature >= item.min);
+  const baseLayers = [layer[style]];
+  const extras = layer.extra ? [layer.extra] : [];
+  let outerwear = layer.upper;
+  let shoes = layer.shoes;
+  if (style === 'universal' && (layer.min === 10 || layer.min === -Infinity)) {
+    baseLayers.push(layer.min === 10 ? 'Джинсы или плотные брюки' : 'Утеплённые зимние брюки');
+  }
+
+  if (wet) {
+    outerwear = drivingTemperature < 10
+      ? 'Водонепроницаемая куртка с утеплением или мембранная куртка поверх флиса'
+      : 'Лёгкая непромокаемая куртка с капюшоном';
+    shoes = icy || drivingTemperature < 3
+      ? 'Утеплённые непромокаемые ботинки с нескользкой подошвой'
+      : 'Непромокаемая обувь';
+    if (condition === 'rain' && !windy && wind !== null) extras.push('Зонт');
+  } else if (windy && !outerwear) {
+    outerwear = 'Лёгкая ветровка';
+  }
+
+  if (windy) {
+    outerwear = outerwear ? `${outerwear} · выбирайте верх, который не продувается` : 'Ветрозащитный верхний слой';
+    if (drivingTemperature < 18 && layer.min !== -Infinity) extras.push('Шарф или бафф');
+  }
+  if (icy && drivingTemperature >= 3) extras.push('Перчатки');
+  if (condition === 'fog') extras.push('Светоотражающий элемент');
+
   return {
-    category,
-    temp,
-    feelsLike: feelsTemp,
-    isRainy,
-    isStormy,
-    isSnowy,
-    isWindy,
-    isFoggy,
-    windSpeed,
-    humidity,
-    precipProb,
-    mens: getMensClothing(category, isRainy, isSnowy, isWindy, isStormy),
-    womens: getWomensClothing(category, isRainy, isSnowy, isWindy, isStormy),
-    unisex: getUnisexItems(category, isRainy, isSnowy, isWindy, isStormy, isFoggy),
-    tip: getTip(category, isRainy, isStormy, isSnowy, isWindy)
+    category: layer.category, temp: measured, feelsLike: perceived, condition, wind, gust,
+    sections: [
+      { title: 'Основной комплект', items: baseLayers },
+      { title: 'Верхний слой', items: [outerwear || 'Дополнительная куртка не нужна'] },
+      { title: 'Обувь', items: [shoes] },
+      ...(extras.length ? [{ title: 'С собой', items: extras }] : [])
+    ]
   };
 }
 
-function getMensClothing(category, isRainy, isSnowy, isWindy, isStormy) {
-  const clothing = {
-    head: [],
-    top: [],
-    outerwear: [],
-    bottom: [],
-    footwear: [],
-    accessories: []
-  };
-  
-  switch(category) {
-    case 'very_hot':
-      clothing.head = ['Бейсболка', 'Панама'];
-      clothing.top = ['Майка', 'Футболка', 'Поло'];
-      clothing.bottom = ['Шорты', 'Лёгкие брюки чинос'];
-      clothing.footwear = ['Сандалии', 'Шлёпанцы', 'Лёгкие кеды'];
-      clothing.accessories = ['Солнцезащитные очки', 'Солнцезащитный крем'];
-      break;
-    case 'hot':
-      clothing.head = ['Кепка', 'Бейсболка'];
-      clothing.top = ['Футболка', 'Поло', 'Льняная рубашка'];
-      clothing.bottom = ['Шорты', 'Чинос', 'Лёгкие джинсы'];
-      clothing.footwear = ['Кеды', 'Кроссовки', 'Мокасины'];
-      clothing.accessories = ['Солнцезащитные очки'];
-      break;
-    case 'warm':
-      clothing.top = ['Футболка', 'Рубашка с коротким рукавом', 'Поло'];
-      clothing.outerwear = ['Лёгкая ветровка', 'Джинсовая куртка'];
-      clothing.bottom = ['Джинсы', 'Чинос', 'Брюки'];
-      clothing.footwear = ['Кроссовки', 'Кеды', 'Лоферы'];
-      break;
-    case 'mild':
-      clothing.top = ['Рубашка', 'Свитшот', 'Тонкий свитер'];
-      clothing.outerwear = ['Ветровка', 'Лёгкая куртка', 'Бомбер'];
-      clothing.bottom = ['Джинсы', 'Брюки'];
-      clothing.footwear = ['Кроссовки', 'Ботинки челси'];
-      break;
-    case 'cool':
-      clothing.top = ['Свитер', 'Толстовка', 'Худи'];
-      clothing.outerwear = ['Куртка', 'Пальто', 'Парка'];
-      clothing.bottom = ['Джинсы', 'Тёплые брюки'];
-      clothing.footwear = ['Ботинки', 'Кроссовки утеплённые'];
-      clothing.accessories = ['Шарф (по желанию)'];
-      break;
-    case 'cold':
-      clothing.head = ['Шапка'];
-      clothing.top = ['Термобельё', 'Свитер', 'Толстовка'];
-      clothing.outerwear = ['Пуховик', 'Тёплая парка', 'Зимняя куртка'];
-      clothing.bottom = ['Тёплые джинсы', 'Утеплённые брюки'];
-      clothing.footwear = ['Зимние ботинки', 'Утеплённые кроссовки'];
-      clothing.accessories = ['Шарф', 'Перчатки'];
-      break;
-    case 'very_cold':
-      clothing.head = ['Тёплая шапка'];
-      clothing.top = ['Термобельё', 'Толстый свитер', 'Флисовая кофта'];
-      clothing.outerwear = ['Тёплый пуховик', 'Зимняя куртка с капюшоном'];
-      clothing.bottom = ['Термобельё + джинсы', 'Утеплённые штаны'];
-      clothing.footwear = ['Зимние ботинки на меху', 'Угги'];
-      clothing.accessories = ['Шарф', 'Тёплые перчатки', 'Балаклава'];
-      break;
-    case 'extreme_cold':
-      clothing.head = ['Тёплая шапка', 'Балаклава'];
-      clothing.top = ['Термобельё', 'Шерстяной свитер', 'Флис'];
-      clothing.outerwear = ['Экстремальный пуховик', 'Шуба', 'Тулуп'];
-      clothing.bottom = ['Термобельё + утеплённые штаны', 'Лыжные штаны'];
-      clothing.footwear = ['Валенки', 'Зимние ботинки -40°C'];
-      clothing.accessories = ['Шарф', 'Варежки', 'Термоперчатки'];
-      break;
+function getWardrobeOutlook(entries, current, now = Date.now() / 1000) {
+  const near = (Array.isArray(entries) ? entries : []).filter(entry => {
+    const timestamp = wardrobeNumber(entry?.dt);
+    return timestamp !== null && timestamp > now && timestamp <= now + 6 * 3600;
+  });
+  const upcomingWet = near.find(entry => {
+    const probability = wardrobeNumber(entry.pop);
+    return probability !== null && probability >= .55 && probability <= 1 &&
+      wardrobeIsWet(wardrobeCondition(entry.weather?.[0]?.id));
+  });
+  const outlook = [];
+  if (upcomingWet) {
+    const condition = wardrobeCondition(upcomingWet.weather[0].id);
+    const type = { rain: 'дождь', snow: 'снег', thunder: 'гроза', mixed: 'смешанные осадки' }[condition];
+    outlook.push(`В ближайшие 6 ч возможны осадки (${type}, ${Math.round(Number(upcomingWet.pop) * 100)}%). Возьмите непромокаемый верх.`);
   }
-  
-  // Корректировка по погоде
-  if (isRainy) {
-    clothing.outerwear.push('Водонепроницаемая куртка', 'Дождевик');
-    clothing.footwear.push('Непромокаемые ботинки');
-    clothing.accessories.push('Зонт');
-  }
-  if (isSnowy) {
-    clothing.footwear = ['Тёплые непромокаемые ботинки', 'Зимние ботинки'];
-    clothing.accessories.push('Перчатки', 'Шарф');
-  }
-  if (isWindy && category !== 'extreme_cold') {
-    clothing.outerwear.push('Ветрозащитная куртка');
-    clothing.accessories.push('Шарф');
-  }
-  if (isStormy) {
-    clothing.accessories.push('Зонт', 'Водонепроницаемая обувь');
-  }
-  
-  return clothing;
+  const nowTemperature = current.feelsLike ?? current.temp;
+  if (near.some(entry => {
+    const feels = wardrobeNumber(entry.main?.feels_like);
+    return feels !== null && feels <= nowTemperature - 5;
+  })) outlook.push('В ближайшие 6 ч может стать ощутимо холоднее. Возьмите запасной слой.');
+  return outlook.join(' ');
 }
 
-function getWomensClothing(category, isRainy, isSnowy, isWindy, isStormy) {
-  const clothing = {
-    head: [],
-    top: [],
-    outerwear: [],
-    bottom: [],
-    dress: [],
-    footwear: [],
-    accessories: []
-  };
-  
-  switch(category) {
-    case 'very_hot':
-      clothing.head = ['Шляпа', 'Панама', 'Кепка'];
-      clothing.top = ['Топ', 'Майка', 'Футболка'];
-      clothing.bottom = ['Шорты', 'Юбка мини', 'Лёгкие брюки'];
-      clothing.dress = ['Сарафан', 'Лёгкое платье'];
-      clothing.footwear = ['Босоножки', 'Сандалии', 'Шлёпанцы', 'Эспадрильи'];
-      clothing.accessories = ['Солнцезащитные очки', 'Солнцезащитный крем', 'Пляжная сумка'];
-      break;
-    case 'hot':
-      clothing.head = ['Шляпа', 'Кепка'];
-      clothing.top = ['Футболка', 'Блузка', 'Топ'];
-      clothing.bottom = ['Шорты', 'Юбка', 'Лёгкие джинсы'];
-      clothing.dress = ['Сарафан', 'Платье'];
-      clothing.footwear = ['Балетки', 'Кеды', 'Босоножки'];
-      clothing.accessories = ['Солнцезащитные очки'];
-      break;
-    case 'warm':
-      clothing.top = ['Футболка', 'Блузка', 'Топ'];
-      clothing.outerwear = ['Лёгкий кардиган', 'Джинсовая куртка', 'Жилет'];
-      clothing.bottom = ['Джинсы', 'Юбка', 'Брюки капри'];
-      clothing.dress = ['Платье миди'];
-      clothing.footwear = ['Кеды', 'Балетки', 'Лоферы', 'Туфли на низком каблуке'];
-      break;
-    case 'mild':
-      clothing.top = ['Блузка', 'Свитшот', 'Тонкий свитер'];
-      clothing.outerwear = ['Кардиган', 'Косуха', 'Тренч'];
-      clothing.bottom = ['Джинсы', 'Брюки', 'Юбка миди'];
-      clothing.dress = ['Платье + колготки'];
-      clothing.footwear = ['Кроссовки', 'Ботильоны', 'Туфли'];
-      break;
-    case 'cool':
-      clothing.top = ['Свитер', 'Водолазка', 'Толстовка'];
-      clothing.outerwear = ['Пальто', 'Куртка', 'Парка'];
-      clothing.bottom = ['Джинсы', 'Тёплые брюки', 'Юбка + плотные колготки'];
-      clothing.dress = ['Тёплое платье + колготки'];
-      clothing.footwear = ['Ботинки', 'Ботильоны', 'Утеплённые кроссовки'];
-      clothing.accessories = ['Шарф', 'Шейный платок'];
-      break;
-    case 'cold':
-      clothing.head = ['Шапка', 'Берет'];
-      clothing.top = ['Водолазка', 'Свитер', 'Термобельё'];
-      clothing.outerwear = ['Пуховик', 'Шуба', 'Тёплое пальто'];
-      clothing.bottom = ['Утеплённые джинсы', 'Тёплые брюки', 'Юбка + термоколготки'];
-      clothing.dress = ['Тёплое платье + термоколготки'];
-      clothing.footwear = ['Зимние ботинки', 'Сапоги', 'Угги'];
-      clothing.accessories = ['Шарф', 'Перчатки', 'Варежки'];
-      break;
-    case 'very_cold':
-      clothing.head = ['Тёплая шапка', 'Меховая шапка'];
-      clothing.top = ['Термобельё', 'Шерстяной свитер', 'Флис'];
-      clothing.outerwear = ['Тёплый пуховик', 'Шуба', 'Дублёнка'];
-      clothing.bottom = ['Термобельё + джинсы', 'Утеплённые лосины'];
-      clothing.footwear = ['Зимние сапоги на меху', 'Угги', 'Тёплые ботинки'];
-      clothing.accessories = ['Шарф', 'Тёплые перчатки', 'Муфта'];
-      break;
-    case 'extreme_cold':
-      clothing.head = ['Тёплая шапка', 'Меховая шапка', 'Капюшон'];
-      clothing.top = ['Термобельё', 'Шерстяной свитер', 'Пуховый жилет'];
-      clothing.outerwear = ['Экстремальный пуховик', 'Шуба до пят', 'Тулуп'];
-      clothing.bottom = ['Термобельё + утеплённые штаны', 'Лыжные штаны'];
-      clothing.footwear = ['Валенки', 'Унты', 'Зимние сапоги -40°C'];
-      clothing.accessories = ['Шарф', 'Варежки', 'Термоперчатки', 'Муфта'];
-      break;
-  }
-  
-  // Корректировка по погоде
-  if (isRainy) {
-    clothing.outerwear.push('Дождевик', 'Водонепроницаемый плащ');
-    clothing.footwear.push('Резиновые сапоги', 'Непромокаемые ботинки');
-    clothing.accessories.push('Зонт');
-  }
-  if (isSnowy) {
-    clothing.footwear = ['Зимние сапоги', 'Тёплые ботинки'];
-    clothing.accessories.push('Перчатки', 'Шарф');
-  }
-  if (isWindy && category !== 'extreme_cold') {
-    clothing.outerwear.push('Ветрозащитная куртка');
-    clothing.accessories.push('Шарф', 'Платок');
-  }
-  if (isStormy) {
-    clothing.accessories.push('Зонт', 'Водонепроницаемая обувь');
-  }
-  
-  return clothing;
+function readWardrobeStyle() {
+  try {
+    const value = localStorage.getItem(WARDROBE_STYLE_KEY);
+    if (Object.hasOwn(WARDROBE_PRESETS, value)) return value;
+  } catch { /* The controls still work without storage. */ }
+  return 'universal';
 }
 
-function getUnisexItems(category, isRainy, isSnowy, isWindy, isStormy, isFoggy) {
-  const items = [];
-  
-  if (isRainy) items.push('Зонт', 'Дождевик');
-  if (isSnowy) items.push('Снегоступы (если много снега)');
-  if (isFoggy) items.push('Светоотражающие элементы', 'Фонарик');
-  if (isWindy && category === 'very_hot') items.push('Ветрозащитные очки');
-  
-  return items;
-}
-
-function getTip(category, isRainy, isStormy, isSnowy, isWindy) {
-  const tips = {
-    'very_hot': '🌡️ Очень жарко! Пей больше воды, избегай солнца с 11 до 16.',
-    'hot': '☀️ Жарко. Отличная погода для пляжа или прогулки в парке!',
-    'warm': '🌸 Комфортная погода. Идеально для прогулок и спорта на улице.',
-    'mild': '🍂 Прохладно. Одевайся слоями, чтобы можно было снять лишнее.',
-    'cool': '❄️ Прохладно. Не забудь тёплую кофту или куртку!',
-    'cold': '🥶 Холодно! Шапка, шарф и перчатки обязательны.',
-    'very_cold': '❄️ Очень холодно! Максимально утепляйся, береги открытые участки кожи.',
-    'extreme_cold': '⚠️ Экстремальный холод! Лучше остаться дома. Если выходишь — одевайся как на Северный полюс!'
-  };
-  
-  let tip = tips[category] || '';
-  
-  if (isRainy) tip += ' 🌧️ Возьми зонт и надень непромокаемую обувь.';
-  if (isStormy) tip += ' ⛈️ Гроза! Лучше оставаться в помещении.';
-  if (isSnowy) tip += ' 🌨️ Снегопад. Будь осторожен на дорогах!';
-  if (isWindy) tip += ' 💨 Сильный ветер. Одевайся плотнее!';
-  
-  return tip;
-}
-
-function renderWardrobe(data) {
-  const container = document.getElementById('wardrobe-container');
-  if (!container) return;
-  
-  const temp = Math.round(data.main.temp);
-  const feelsLike = Math.round(data.main.feels_like);
-  const weatherCode = data.weather[0].id;
-  const windSpeed = data.wind.speed;
-  const humidity = data.main.humidity;
-  const precipProb = data.pop ? Math.round(data.pop * 100) : 0;
-  
-  const wardrobe = getWardrobeRecommendation(temp, feelsLike, weatherCode, windSpeed, humidity, precipProb);
-  
-  container.innerHTML = `
-    <div class="glass-card rounded-4 p-4 mt-4">
-      <h4 class="fw-bold mb-3 text-center">
-        <i class="bi bi-handbag me-2"></i>Что надеть?
-      </h4>
-      
-      <!-- Совет -->
-      <div class="text-center mb-4">
-        <div class="d-inline-block px-4 py-3 rounded-4" style="background: var(--accent-glow); max-width: 500px;">
-          <p class="fw-bold mb-1">${wardrobe.tip}</p>
-          <small class="text-muted">Ощущается как ${wardrobe.feelsLike}°C (реальная ${wardrobe.temp}°C)</small>
-        </div>
-      </div>
-      
-      <!-- Табы: Мужское / Женское -->
-      <div class="d-flex justify-content-center gap-2 mb-4">
-        <button class="btn btn-glass active wardrobe-tab" onclick="switchWardrobeTab('mens')">
-          <i class="bi bi-gender-male me-1"></i>Мужское
-        </button>
-        <button class="btn btn-glass wardrobe-tab" onclick="switchWardrobeTab('womens')">
-          <i class="bi bi-gender-female me-1"></i>Женское
-        </button>
-      </div>
-      
-      <!-- Мужская одежда -->
-      <div id="wardrobe-mens" class="wardrobe-tab-content">
-        ${renderClothingSection(wardrobe.mens, '👔 Мужская одежда')}
-      </div>
-      
-      <!-- Женская одежда -->
-      <div id="wardrobe-womens" class="wardrobe-tab-content d-none">
-        ${renderClothingSection(wardrobe.womens, '👗 Женская одежда')}
-      </div>
-      
-      <!-- Общие предметы -->
-      ${wardrobe.unisex.length > 0 ? `
-        <div class="mt-4">
-          <h6 class="fw-bold mb-2 text-muted">🎒 Общие рекомендации</h6>
-          <div class="d-flex flex-wrap gap-2">
-            ${wardrobe.unisex.map(item => `
-              <span class="badge rounded-pill px-3 py-2" style="background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-primary); font-size: 0.85rem;">${item}</span>
-            `).join('')}
-          </div>
-        </div>
-      ` : ''}
-    </div>
-  `;
-}
-
-function renderClothingSection(clothing, title) {
-  const sections = [
-    { key: 'head', icon: '🧢', title: 'Головной убор' },
-    { key: 'top', icon: '👕', title: 'Верх' },
-    { key: 'outerwear', icon: '🧥', title: 'Верхняя одежда' },
-    { key: 'dress', icon: '👗', title: 'Платья / Сарафаны' },
-    { key: 'bottom', icon: '👖', title: 'Низ' },
-    { key: 'footwear', icon: '👟', title: 'Обувь' },
-    { key: 'accessories', icon: '👜', title: 'Аксессуары' }
-  ];
-  
-  return `
-    <div class="row g-3">
-      ${sections.map(section => {
-        const items = clothing[section.key];
-        if (!items || items.length === 0) return '';
-        
-        return `
-          <div class="col-12 col-md-6 col-lg-4">
-            <div class="glass-card rounded-4 p-3 h-100">
-              <h6 class="fw-bold mb-3">
-                <span class="me-2">${section.icon}</span>${section.title}
-              </h6>
-              <div class="d-flex flex-wrap gap-2">
-                ${items.map(item => `
-                  <span class="badge rounded-pill px-3 py-2" style="background: var(--card-bg); border: 1px solid var(--card-border); color: var(--text-primary); font-size: 0.85rem; white-space: normal; text-align: left;">
-                    ${item}
-                  </span>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-}
-
-function switchWardrobeTab(tab) {
-  document.querySelectorAll('.wardrobe-tab').forEach(btn => btn.classList.remove('active'));
-  document.querySelectorAll('.wardrobe-tab-content').forEach(el => el.classList.add('d-none'));
-  
-  if (tab === 'mens') {
-    document.querySelector('.wardrobe-tab:first-child').classList.add('active');
-    document.getElementById('wardrobe-mens').classList.remove('d-none');
-  } else {
-    document.querySelector('.wardrobe-tab:last-child').classList.add('active');
-    document.getElementById('wardrobe-womens').classList.remove('d-none');
+function renderWardrobe(data, options = {}) {
+  const card = document.getElementById('wardrobe-container');
+  if (!card) return;
+  if (!card.dataset.initialized) {
+    card.dataset.initialized = 'true';
+    card.querySelectorAll('input[name="wardrobe-style"]').forEach(input => {
+      input.checked = input.value === readWardrobeStyle();
+      input.addEventListener('change', () => {
+        if (!input.checked) return;
+        try { localStorage.setItem(WARDROBE_STYLE_KEY, input.value); } catch { /* optional storage */ }
+        refreshWardrobe(card);
+      });
+    });
   }
+  wardrobeCurrent = { data, cached: options.cached === true };
+  wardrobeForecast = null;
+  refreshWardrobe(card);
+}
+
+function updateWardrobeForecast(city, forecastData) {
+  const data = wardrobeCurrent?.data;
+  if (!data || wardrobeCurrent.cached || city !== data.name) return;
+  const id = wardrobeNumber(data.id);
+  const forecastId = wardrobeNumber(forecastData?.city?.id);
+  if (id !== null && forecastId !== null && id !== forecastId) return;
+  if (data.sys?.country && forecastData?.city?.country && data.sys.country !== forecastData.city.country) return;
+  wardrobeForecast = forecastData?.list;
+  const card = document.getElementById('wardrobe-container');
+  if (card) renderWardrobeOutlook(card);
+}
+
+function renderWardrobeOutlook(card) {
+  const box = card.querySelector('#wardrobe-outlook');
+  const forecast = wardrobeAdvice ? getWardrobeOutlook(wardrobeForecast, wardrobeAdvice) : '';
+  if (box.textContent !== forecast) box.textContent = forecast;
+  box.hidden = !forecast;
+}
+
+function refreshWardrobe(card) {
+  const current = wardrobeCurrent?.data;
+  const style = card.querySelector('input[name="wardrobe-style"]:checked')?.value;
+  const advice = getWardrobeRecommendation(
+    current?.main?.temp, current?.main?.feels_like, current?.weather?.[0]?.id, current?.wind?.speed,
+    { style, gust: current?.wind?.gust }
+  );
+  const summary = card.querySelector('#wardrobe-summary');
+  const actual = card.querySelector('#wardrobe-actual');
+  const grid = card.querySelector('#wardrobe-grid');
+  const context = card.querySelector('#wardrobe-context');
+  const controls = card.querySelector('fieldset');
+  card.hidden = false;
+  controls.disabled = !advice;
+  wardrobeAdvice = advice;
+  renderWardrobeOutlook(card);
+  actual.textContent = '';
+  if (!advice) {
+    grid.replaceChildren();
+    summary.textContent = 'Нет данных о температуре';
+    context.textContent = 'Пока не можем подобрать комплект.';
+    return;
+  }
+
+  const degrees = value => `${Math.round(value)} °C`;
+  summary.textContent = advice.feelsLike === null
+    ? `${degrees(advice.temp)} · ${advice.category}`
+    : `Ощущается как ${degrees(advice.feelsLike)} · ${advice.category}`;
+  if (advice.feelsLike !== null && advice.temp !== null) actual.textContent = `На термометре ${degrees(advice.temp)}`;
+  const notes = [];
+  if (current.name) notes.push(current.name);
+  if (wardrobeCurrent.cached) notes.push('по сохранённым данным');
+  if (advice.feelsLike === null) notes.push('ощущаемая температура недоступна');
+  if (advice.wind !== null) notes.push(`ветер ${advice.wind.toLocaleString('ru-RU')} м/с`);
+  if (advice.gust !== null && advice.gust >= 13) notes.push(`порывы до ${advice.gust.toLocaleString('ru-RU')} м/с`);
+  if (advice.gust === null && advice.wind === null) notes.push('ветер: нет данных');
+  const conditions = { rain: 'дождь', snow: 'снег', mixed: 'смешанные осадки', thunder: 'гроза', fog: 'туман' };
+  if (conditions[advice.condition]) notes.push(conditions[advice.condition]);
+  else if (advice.condition === null) notes.push('осадки: нет данных');
+  context.textContent = notes.join(' · ');
+
+  const items = advice.sections.map(section => {
+    const group = document.createElement('div');
+    group.className = 'outfit-layer';
+    const term = document.createElement('dt');
+    term.textContent = section.title;
+    const value = document.createElement('dd');
+    value.textContent = section.items.join(', ');
+    group.append(term, value);
+    return group;
+  });
+  grid.replaceChildren(...items);
 }
