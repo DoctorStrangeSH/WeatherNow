@@ -1205,6 +1205,7 @@ try {
     [501, 12, 'rain', 'day', 'none', 'rain'],
     [211, 12, 'thunder', 'day', 'none', 'rain'],
     [601, 12, 'snow', 'day', 'none', 'snow'],
+    [601, 23, 'snow', 'night', 'none', 'snow'],
     [741, 12, 'fog', 'day', 'editorial-fog-pass']
   ];
   await hero.scrollIntoViewIfNeeded();
@@ -1281,6 +1282,19 @@ try {
   await page.waitForFunction(() => document.querySelector('#forecast-container')?.dataset.state === 'ready');
   assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('lat') === '42.1' && url.searchParams.get('lon') === '-72.59'));
   assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Springfield,MA,US'));
+
+  // A stale or missing editorial stylesheet must not revive the old full-page moon.
+  await page.evaluate(() => {
+    document.querySelector('link[href="editorial.css"]').remove();
+    updateWeatherTheme(601, (23 - new Date().getUTCHours()) * 3600, 0.81, 650, 220);
+  });
+  const lunarBackdrop = await page.locator('#sky').evaluate(sky => ({
+    weather: sky.dataset.weather,
+    period: sky.dataset.timeOfDay,
+    display: getComputedStyle(sky).display,
+    moonBoxes: sky.querySelector('#moon').getClientRects().length
+  }));
+  assert.deepEqual(lunarBackdrop, { weather: 'snow', period: 'night', display: 'none', moonBoxes: 0 });
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');
