@@ -106,3 +106,26 @@ test('browsers without geolocation can still load and search weather', async () 
   await init;
   assert.deepEqual(app.renderedCities, ['Berlin']);
 });
+
+test('the feels-like graph does not load its dependency before the canvas approaches', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../js/feels-like.js'), 'utf8');
+  let scheduled;
+  let loads = 0;
+  const canvas = {
+    getContext() { throw new Error('an outdated canvas must not render'); }
+  };
+  const ctx = vm.createContext({
+    document: { getElementById() { return canvas; } },
+    scheduleChartRender(element, callback) {
+      assert.equal(element, canvas);
+      scheduled = callback;
+    },
+    async ensureChartLibrary() { loads += 1; }
+  });
+  vm.runInContext(source, ctx);
+  ctx.renderFeelsLikeChart([{ time: '12:00', temp: 8, feels: 6 }]);
+  assert.equal(loads, 0);
+  assert.equal(typeof scheduled, 'function');
+  await scheduled(() => false);
+  assert.equal(loads, 1, 'dependency requested only after the chart is scheduled');
+});

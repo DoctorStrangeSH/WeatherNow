@@ -98,72 +98,75 @@ function switchFeelsLikeView(view) {
   }
 }
 
-async function renderFeelsLikeChart(data) {
+function renderFeelsLikeChart(data) {
   const canvas = document.getElementById('feelsLikeChart');
-  if (!canvas || !data) return;
-  try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
-  
-  const ctx = canvas.getContext('2d');
-  if (feelsLikeChartInstance) feelsLikeChartInstance.destroy();
-  
-  const palette = getChartThemePalette();
-  
-  feelsLikeChartInstance = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: data.map(d => d.time),
-      datasets: [
-        {
-          label: 'Реальная температура',
-          data: data.map(d => d.temp),
-          borderColor: '#FF8C42',
-          backgroundColor: createGradient(ctx, 'rgba(255, 140, 66, 0.3)', 'rgba(255, 140, 66, 0.0)'),
-          fill: true,
-          borderWidth: 3,
-          pointRadius: 5,
-          tension: 0.4,
-        },
-        {
-          label: 'Ощущается как',
-          data: data.map(d => d.feels),
-          borderColor: '#42A5F5',
-          backgroundColor: createGradient(ctx, 'rgba(66, 165, 245, 0.3)', 'rgba(66, 165, 245, 0.0)'),
-          fill: true,
-          borderWidth: 3,
-          borderDash: [8, 4],
-          pointRadius: 5,
-          tension: 0.4,
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          labels: {
-            usePointStyle: true,
-            color: palette.legend,
-            padding: 20,
+  if (!canvas || !data?.length) return;
+  scheduleChartRender(canvas, async isCurrent => {
+    try { await ensureChartLibrary(); } catch (error) { console.warn(error.message); return; }
+    if (!isCurrent()) return;
+
+    const ctx = canvas.getContext('2d');
+    if (feelsLikeChartInstance) feelsLikeChartInstance.destroy();
+
+    const palette = getChartThemePalette();
+
+    feelsLikeChartInstance = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: data.map(d => d.time),
+        datasets: [
+          {
+            label: 'Реальная температура',
+            data: data.map(d => d.temp),
+            borderColor: '#FF8C42',
+            backgroundColor: createGradient(ctx, 'rgba(255, 140, 66, 0.3)', 'rgba(255, 140, 66, 0.0)'),
+            fill: true,
+            borderWidth: 3,
+            pointRadius: 5,
+            tension: 0.4,
+          },
+          {
+            label: 'Ощущается как',
+            data: data.map(d => d.feels),
+            borderColor: '#42A5F5',
+            backgroundColor: createGradient(ctx, 'rgba(66, 165, 245, 0.3)', 'rgba(66, 165, 245, 0.0)'),
+            fill: true,
+            borderWidth: 3,
+            borderDash: [8, 4],
+            pointRadius: 5,
+            tension: 0.4,
           }
-        },
-        tooltip: {
-          callbacks: {
-            label: (ctx) => {
-              const diff = Math.abs(data[ctx.dataIndex].temp - data[ctx.dataIndex].feels);
-              return `${ctx.dataset.label}: ${ctx.parsed.y}°C (разница ${diff}°)`;
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            labels: {
+              usePointStyle: true,
+              color: palette.legend,
+              padding: 20,
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const diff = Math.abs(data[ctx.dataIndex].temp - data[ctx.dataIndex].feels);
+                return `${ctx.dataset.label}: ${ctx.parsed.y}°C (разница ${diff}°)`;
+              }
             }
           }
-        }
-      },
-      scales: {
-        x: { grid: { display: false }, ticks: { color: palette.ticks } },
-        y: {
-          grid: { color: palette.grid },
-          ticks: { callback: v => v + '°', color: palette.ticks }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: palette.ticks } },
+          y: {
+            grid: { color: palette.grid },
+            ticks: { callback: v => v + '°', color: palette.ticks }
+          }
         }
       }
-    }
+    });
   });
 }
 

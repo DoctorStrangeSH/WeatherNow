@@ -203,7 +203,10 @@ try {
   await page.waitForFunction(() => window.Chart && Chart.getChart('hourlyChart'), { timeout: 15000 });
   assert.ok(await page.evaluate(() => Boolean(Chart.getChart('hourlyChart'))),
     'Hourly chart renders when its canvas approaches the viewport');
-  assert.equal(chartLibraryRequests.length, 1, 'Both charts share a single Chart.js download');
+  await page.locator('#feelsLikeChart').scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => window.Chart?.getChart?.(document.getElementById('feelsLikeChart')),
+    null, { timeout: 15000 });
+  assert.equal(chartLibraryRequests.length, 1, 'All three charts share a single Chart.js download');
 
   await page.addScriptTag({ path: path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js') });
   const homeA11y = await page.evaluate(async () => {
