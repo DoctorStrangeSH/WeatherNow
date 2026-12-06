@@ -4121,3 +4121,20 @@ body.theme-night #sky .moon {
 @media (max-width: 767.98px) {
     .weather-toasts { bottom: max(5.5rem, calc(env(safe-area-inset-bottom) + 4.5rem)); }
 }
+
+/* Reserve the six detail cards before a weather response arrives. */
+.weather-insight-card--placeholder {
+    pointer-events: none;
+    opacity: .8;
+}
+.insight-placeholder-line {
+    width: 72%;
+    height: .58rem;
+    margin-top: .2rem;
+    border-radius: .35rem;
+    background: var(--card-border);
+}
+.insight-placeholder-line--short {
+    width: 46%;
+    height: .8rem;
+}

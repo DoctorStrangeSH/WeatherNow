@@ -87,6 +87,7 @@ function renderWeatherInsights(data) {
   ];
 
   grid.replaceChildren(...items);
+  grid.setAttribute('aria-busy', 'false');
 }
 
 function renderCurrentWeather(data, options = {}) {
