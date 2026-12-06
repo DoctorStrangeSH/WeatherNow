@@ -57,7 +57,7 @@ test('forecast UI clears stale content, exposes retry and keeps retry scoped to 
   assert.match(uiSource, /container\.dataset\.state = 'loading';/);
   assert.match(uiSource, /forecastContainer\.dataset\.state = 'error';/);
   assert.match(uiSource, /retry\.addEventListener\('click', retryForecast\);/);
-  assert.match(uiSource, /function retryForecast\(\)\s*\{\s*if \(currentForecastCity\) loadForecast\(currentForecastCity, currentForecastQuery \|\| currentForecastCity\);/);
+  assert.match(uiSource, /function retryForecast\(\)\s*\{\s*if \(currentForecastCity\) loadForecast\(currentForecastCity, currentForecastQuery \|\| currentForecastCity, currentForecastLocation\);/);
 });
 
 test('city loading surfaces the actual API error instead of always reporting city not found', () => {
@@ -350,7 +350,7 @@ test('cache storage quota failures never interrupt weather rendering', () => {
 
 test('network failures fall back only to a cached snapshot for the requested city', () => {
   const appSource = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
-  assert.match(appSource, /if \(restoreCachedWeather\(city\)\) return;/);
+  assert.match(appSource, /if \(!selection && restoreCachedWeather\(query\)\) return;/);
   assert.match(appSource, /if \(restoreCachedWeather\(CONFIG\.DEFAULT_CITY\)\) return;/);
   assert.match(appSource, /function restoreCachedWeather\(expectedCity\)/);
   assert.match(appSource, /String\(data\.name\).*toLocaleLowerCase\('ru-RU'\)/);

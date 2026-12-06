@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const searchSource = fs.readFileSync(path.join(__dirname, '../js/search.js'), 'utf8');
 
 function loadSearch() {
-  const context = vm.createContext({});
+  const context = vm.createContext({ getCountryFlag() { return ""; } });
   vm.runInContext(searchSource, context);
   return context;
 }
@@ -60,4 +60,34 @@ test('bilingual international prefixes give stable country-qualified results', (
   assert.equal(search.searchLocalDictionary('Абу')[0].localName, 'Абу-Даби');
   assert.equal(search.searchLocalDictionary('Абу')[1].weatherQuery, 'Abuja,NG');
   assert.equal(search.searchLocalDictionary('А').some(city => city.weatherQuery), false);
+});
+
+test('search does not substitute a different city because it contains a short local alias', () => {
+  const search = loadSearch();
+  assert.equal(search.searchLocalDictionary('Нижний Тагил').some(city => city.name === 'Nizhny Novgorod'), false);
+  assert.equal(search.searchLocalDictionary('Казанлык').some(city => city.name === 'Kazan'), false);
+  assert.equal(search.searchLocalDictionary('Нью-Йорк')[0].name, 'New York');
+  assert.equal(search.searchLocalDictionary('штат Нью-Йорк')[0].name, 'Albany');
+});
+
+test('same-name geocoding results retain state and exact coordinates', () => {
+  const search = loadSearch();
+  const illinois = { name:'Springfield', country:'US', state:'Illinois', lat:39.80, lon:-89.65 };
+  const massachusetts = { name:'Springfield', country:'US', state:'Massachusetts', lat:42.10, lon:-72.59 };
+  const results = search.mergeCitySearchResults([], [illinois, massachusetts, illinois], 'springfield');
+  assert.equal(results.length, 2);
+  assert.equal(results[0].weatherQuery, 'Springfield,IL,US');
+  assert.equal(results[1].weatherQuery, 'Springfield,MA,US');
+  assert.equal(results[1].region, 'Massachusetts');
+  assert.equal(search.selectCitySuggestion(results[1]).lat, 42.10);
+});
+
+test('forecast guard distinguishes places sharing the same name and country', () => {
+  const uiSource = fs.readFileSync(path.join(__dirname, '../js/ui.js'), 'utf8');
+  const context = vm.createContext({ document: { addEventListener() {} }, window: { addEventListener() {} } });
+  vm.runInContext(uiSource, context);
+  const city = { country: 'US', lat: 42.10, lon: -72.59 };
+  assert.equal(context.forecastMatchesLocation({country:'US', coord:{lat:42.09,lon:-72.57}},city), true);
+  assert.equal(context.forecastMatchesLocation({country:'US', coord:{lat:39.80,lon:-89.65}},city), false);
+  assert.equal(context.forecastMatchesLocation({country:'US'},city), false);
 });

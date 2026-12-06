@@ -3,6 +3,7 @@ let currentLon = null;
 let currentForecastData = null;
 let currentForecastCity = '';
 let currentForecastQuery = '';
+let currentForecastLocation = null;
 let currentWeatherCityName = '';
 let currentWeatherQuery = '';
 let currentWeatherRequestId = 0;
@@ -102,7 +103,7 @@ function renderCurrentWeather(data, options = {}) {
     saveLastWeatherSnapshot(data);
   }
   currentWeatherCityName = data.name || '';
-  currentWeatherQuery = options.weatherQuery || currentWeatherCityName;
+  currentWeatherQuery = options.weatherSelection || options.weatherQuery || currentWeatherCityName;
   const weatherHero = document.querySelector('.weather-hero');
   if (weatherHero) weatherHero.dataset.loadState = 'ready';
   if (typeof dismissNetworkStatus === 'function') dismissNetworkStatus();
@@ -143,7 +144,7 @@ function renderCurrentWeather(data, options = {}) {
       }
     }
   } else {
-    loadForecast(data.name, currentWeatherQuery);
+    loadForecast(data.name, options.weatherQuery || data.name, options.weatherSelection);
   }
 
   if (typeof renderFeelsLikeSection === 'function' && currentForecastData) {
@@ -172,10 +173,11 @@ function renderCurrentWeather(data, options = {}) {
   }
 }
 
-async function loadForecast(city, weatherQuery = city) {
+async function loadForecast(city, weatherQuery = city, location = null) {
   const requestId = ++forecastRequestId;
   currentForecastCity = city;
   currentForecastQuery = weatherQuery;
+  currentForecastLocation = location;
 
   const container = document.getElementById('forecast-container');
   if (container) {
@@ -187,9 +189,12 @@ async function loadForecast(city, weatherQuery = city) {
     const forecastData = await fetchForecast(weatherQuery);
     if (requestId !== forecastRequestId) return;
 
+    if (location && !forecastMatchesLocation(forecastData.city, location)) {
+      throw new Error('Погодный сервис вернул прогноз другого города');
+    }
     currentForecastData = forecastData;
     if (typeof updateWardrobeForecast === 'function') updateWardrobeForecast(city, forecastData);
-    if (typeof saveLastForecastSnapshot === 'function') {
+    if (!location && typeof saveLastForecastSnapshot === 'function') {
       saveLastForecastSnapshot(city, forecastData);
     }
     const forecastContainer = document.getElementById('forecast-container');
@@ -205,7 +210,7 @@ async function loadForecast(city, weatherQuery = city) {
     if (requestId !== forecastRequestId) return;
 
     // Keep a usable forecast for this city when the network request fails.
-    if (restoreCachedForecast(city)) return;
+    if (!location && restoreCachedForecast(city)) return;
 
     const forecastContainer = document.getElementById('forecast-container');
     if (forecastContainer) {
@@ -226,8 +231,18 @@ async function loadForecast(city, weatherQuery = city) {
   }
 }
 
+function forecastMatchesLocation(city, selected) {
+  if (!city?.coord || (selected.country && city.country !== selected.country)) return false;
+  const { lat, lon } = city.coord;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const northSouthKm = (lat - selected.lat) * 111.2;
+  const deltaLon = ((lon - selected.lon + 540) % 360) - 180;
+  const eastWestKm = deltaLon * 111.2 * Math.cos(selected.lat * Math.PI / 180);
+  return Math.hypot(northSouthKm, eastWestKm) <= 35;
+}
+
 function retryForecast() {
-  if (currentForecastCity) loadForecast(currentForecastCity, currentForecastQuery || currentForecastCity);
+  if (currentForecastCity) loadForecast(currentForecastCity, currentForecastQuery || currentForecastCity, currentForecastLocation);
 }
 
 function renderForecast(days) {

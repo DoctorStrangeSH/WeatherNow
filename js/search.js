@@ -229,6 +229,14 @@ function setupSearch() {
       if (event.key !== 'Enter' || !input.value.trim()) return;
       event.preventDefault();
       const query = input.value.trim();
+      const first = document.getElementById(resultsId)?.querySelector('[role="option"]');
+      const results = document.getElementById(resultsId);
+      if (first && results.style.display !== 'none' && results.dataset.query === normalizeCitySearchText(query)) {
+        const choices = results.querySelectorAll('[role="option"]');
+        if (choices.length === 1) first.click();
+        else first.focus();
+        return;
+      }
       const localMatch = searchLocalDictionary(query)[0];
       loadCityWeather(localMatch?.weatherQuery || localMatch?.name || query);
       input.value = '';
@@ -249,6 +257,51 @@ function setupSearch() {
   });
 }
 
+const US_REGION_CODES = {
+  Alabama:'AL', Alaska:'AK', Arizona:'AZ', Arkansas:'AR', California:'CA', Colorado:'CO',
+  Connecticut:'CT', Delaware:'DE', Florida:'FL', Georgia:'GA', Hawaii:'HI', Idaho:'ID',
+  Illinois:'IL', Indiana:'IN', Iowa:'IA', Kansas:'KS', Kentucky:'KY', Louisiana:'LA',
+  Maine:'ME', Maryland:'MD', Massachusetts:'MA', Michigan:'MI', Minnesota:'MN',
+  Mississippi:'MS', Missouri:'MO', Montana:'MT', Nebraska:'NE', Nevada:'NV',
+  'New Hampshire':'NH', 'New Jersey':'NJ', 'New Mexico':'NM', 'New York':'NY',
+  'North Carolina':'NC', 'North Dakota':'ND', Ohio:'OH', Oklahoma:'OK', Oregon:'OR',
+  Pennsylvania:'PA', 'Rhode Island':'RI', 'South Carolina':'SC', 'South Dakota':'SD',
+  Tennessee:'TN', Texas:'TX', Utah:'UT', Vermont:'VT', Virginia:'VA', Washington:'WA',
+  'West Virginia':'WV', Wisconsin:'WI', Wyoming:'WY', 'District of Columbia':'DC'
+};
+
+function mergeCitySearchResults(localCities, apiCities, normalizedQuery) {
+  const regionsSeen = new Set();
+  const remote = [];
+  for (const city of apiCities) {
+    const name = city.name;
+    const localName = city.local_names?.ru || name;
+    const country = city.country || '';
+    const region = typeof city.state === 'string' ? city.state : '';
+    if (!name || ![localName, name].some(value => normalizeCitySearchText(value).startsWith(normalizedQuery))) continue;
+    const hasCoords = Number.isFinite(city.lat) && Number.isFinite(city.lon);
+    const identity = hasCoords
+      ? [country, city.lat.toFixed(5), city.lon.toFixed(5)].join(':')
+      : [country, region, normalizeCitySearchText(name)].join(':');
+    if (regionsSeen.has(identity)) continue;
+    regionsSeen.add(identity);
+    const usState = country === 'US' ? (Object.hasOwn(US_REGION_CODES, region) ? US_REGION_CODES[region] : '') : '';
+    const weatherQuery = [name, usState, country].filter(Boolean).join(',');
+    remote.push({ name, localName, country, region, weatherQuery,
+      ...(hasCoords ? { lat: city.lat, lon: city.lon } : {}), flag: getCountryFlag(country) });
+  }
+
+  const local = localCities.filter(city => !remote.some(item => item.country === city.country &&
+    [item.name, item.localName].some(name => normalizeCitySearchText(name) === normalizeCitySearchText(city.name))));
+  const exact = city => [city.name, city.localName].some(name => normalizeCitySearchText(name) === normalizedQuery);
+  return normalizedQuery.length <= 3 ? [...local, ...remote] :
+    [...local, ...remote].sort((a,b) => Number(exact(b)) - Number(exact(a)));
+}
+
+function selectCitySuggestion(city) {
+  return Number.isFinite(city.lat) && Number.isFinite(city.lon) ? city : (city.weatherQuery || city.name);
+}
+
 async function searchCitiesAndShow(query, resultsId = 'search-results') {
   const resultsEl = document.getElementById(resultsId);
   if (!resultsEl) return;
@@ -263,34 +316,12 @@ async function searchCitiesAndShow(query, resultsId = 'search-results') {
   const apiCities = await searchCities(query);
   if (searchRequestIds[resultsId] !== requestId) return;
 
-  const seen = new Set(results.map(city => `${normalizeCitySearchText(city.localName)}:${city.country}`));
-  apiCities.forEach(city => {
-    const localName = city.local_names?.ru || city.name;
-    const englishName = city.name || '';
-    const country = city.country || '';
-    const matchesQuery =
-      normalizeCitySearchText(localName).includes(normalizedQuery) ||
-      normalizeCitySearchText(englishName).includes(normalizedQuery);
-
-    if (!matchesQuery) return;
-
-    const key = `${normalizeCitySearchText(localName)}:${country}`;
-    if (seen.has(key)) return;
-
-    seen.add(key);
-    results.push({
-      name: englishName,
-      localName,
-      country,
-      flag: getCountryFlag(country)
-    });
-  });
-
-  renderSearchResults(resultsEl, results.slice(0, 8), query, resultsId);
+  renderSearchResults(resultsEl, mergeCitySearchResults(results, apiCities, normalizedQuery).slice(0, 8), query, resultsId);
 }
 
 function renderSearchResults(container, cities, query, resultsId) {
   container.replaceChildren();
+  container.dataset.query = normalizeCitySearchText(query);
 
   if (cities.length === 0) {
     const empty = document.createElement('div');
@@ -308,7 +339,7 @@ function renderSearchResults(container, cities, query, resultsId) {
     button.className = 'search-item d-flex align-items-center gap-3 p-3 rounded-3 w-100 text-start border-0';
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', 'false');
-    button.addEventListener('click', () => handleSearchClick(city.weatherQuery || city.name, resultsId));
+    button.addEventListener('click', () => handleSearchClick(selectCitySuggestion(city), resultsId));
     button.addEventListener('keydown', event => {
       const options = [...container.querySelectorAll('[role="option"]')];
       const index = options.indexOf(button);
@@ -342,7 +373,7 @@ function renderSearchResults(container, cities, query, resultsId) {
 
     const country = document.createElement('small');
     country.className = 'd-block text-muted';
-    country.textContent = city.country;
+    country.textContent = [city.region, city.country].filter(Boolean).join(' · ');
 
     details.append(name, country);
     button.append(flag, details);
@@ -387,8 +418,8 @@ function searchLocalDictionary(query) {
   if (!normalizedQuery) return results;
 
   RU_CITY_ALIASES.forEach(city => {
-    const matches = city.aliases.some(alias => normalizeCitySearchText(alias).includes(normalizedQuery)
-      || normalizedQuery.includes(normalizeCitySearchText(alias)));
+    const matches = [city.localName, city.name, ...city.aliases]
+      .some(alias => normalizeCitySearchText(alias).startsWith(normalizedQuery));
     if (!matches) return;
     results.push({ ...city, flag: '🇷🇺' });
   });
@@ -402,7 +433,9 @@ function searchLocalDictionary(query) {
   }
 
   Object.entries(US_STATES).forEach(([state, capital]) => {
-    if (!normalizeCitySearchText(state).includes(normalizedQuery)) return;
+    const stateQuery = normalizeCitySearchText(state);
+    const explicitlyState = normalizedQuery === 'штат' + stateQuery || normalizedQuery === stateQuery + 'штат';
+    if (!explicitlyState && (Object.hasOwn(US_CITIES, state) || !stateQuery.startsWith(normalizedQuery))) return;
 
     const stateName = state.charAt(0).toLocaleUpperCase() + state.slice(1);
     results.push({
@@ -414,7 +447,7 @@ function searchLocalDictionary(query) {
   });
 
   Object.entries(US_CITIES).forEach(([localName, englishName]) => {
-    if (!normalizeCitySearchText(localName).includes(normalizedQuery)) return;
+    if (![localName, englishName].some(text => normalizeCitySearchText(text).startsWith(normalizedQuery))) return;
 
     results.push({
       name: englishName,

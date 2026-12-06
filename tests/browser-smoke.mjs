@@ -23,6 +23,13 @@ function createWeather(city) {
   const lower = city.toLocaleLowerCase();
   const berlin = lower.includes('berlin');
   const abuDhabi = /abu dhabi|абу-даби/.test(lower);
+  const springfield = lower.includes('springfield');
+  const mass = lower.includes(',ma,');
+  if (springfield) {
+    return { ...createWeather('Berlin'), name:'Springfield', coord: mass ?
+      { lat:42.10, lon:-72.59 } : { lat:39.80, lon:-89.65 }, sys:{ country:'US' } };
+  }
+
   const petersburg = /petersburg|петербург/.test(lower);
   return {
     name: abuDhabi ? 'Абу-Даби' : berlin ? 'Berlin' : petersburg ? 'Санкт-Петербург' : 'Москва',
@@ -67,7 +74,7 @@ function createForecast(city) {
     };
   });
   return {
-    city: { name: weather.name, country: weather.sys.country, timezone },
+    city: { name: weather.name, country: weather.sys.country, coord:weather.coord, timezone },
     list
   };
 }
@@ -148,13 +155,17 @@ try {
       'access-control-allow-origin': origin,
       'vary': 'Origin'
     };
-    const city = url.searchParams.get('q') || 'Москва';
+    const lat = url.searchParams.get('lat');
+    const city = url.searchParams.get('q') || (lat === '52.52' ? 'Berlin' : lat === '42.1' ? 'Springfield,MA,US' : 'Москва');
     if (url.pathname === '/weather') {
       await route.fulfill({ status: 200, headers, body: JSON.stringify(createWeather(city)) });
     } else if (url.pathname === '/forecast') {
       await route.fulfill({ status: 200, headers, body: JSON.stringify(createForecast(city)) });
     } else if (url.pathname === '/direct') {
-      const results = city === 'Абу' ? [{ name: 'Abu', country: 'JP', local_names: { ru: 'Абу' }, lat: 34.51, lon: 131.51 }] :
+      const results = city === 'Springfield' ? [
+        { name:'Springfield', country:'US', state:'Illinois', lat:39.80, lon:-89.65 },
+        { name:'Springfield', country:'US', state:'Massachusetts', lat:42.10, lon:-72.59 }
+      ] : city === 'Абу' ? [{ name: 'Abu', country: 'JP', local_names: { ru: 'Абу' }, lat: 34.51, lon: 131.51 }] :
         [{ name: 'Berlin', country: 'DE', lat: 52.52, lon: 13.405 }];
       await route.fulfill({ status: 200, headers, body: JSON.stringify(results) });
     } else {
@@ -1157,7 +1168,7 @@ try {
   assert.equal(await page.locator('#network-retry-btn').isDisabled(), false);
 
   assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Москва'));
-  assert.ok(workerRequests.some(url => url.pathname === '/weather' && /^Berlin(?:,DE)?$/.test(url.searchParams.get('q') || '')));
+  assert.ok(workerRequests.some(url => url.pathname === '/weather' && (/^Berlin(?:,DE)?$/.test(url.searchParams.get('q') || '') || url.searchParams.get('lat') === '52.52')));
   assert.ok(workerRequests.some(url => url.pathname === '/forecast' && /^Berlin(?:,DE)?$/.test(url.searchParams.get('q') || '')));
   assert.ok(workerRequests.every(url => !url.searchParams.has('appid')), 'Browser requests must never expose an upstream API key');
 
@@ -1236,6 +1247,15 @@ try {
   assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Abu Dhabi,AE'));
   assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Abu Dhabi,AE'));
   await page.screenshot({path: path.join(screenshotDir, 'abu-dhabi-390.png'), fullPage:true});
+
+  await citySearch.fill('Springfield');
+  const springfieldChoices = page.locator('#search-results-mobile');
+  await springfieldChoices.getByRole('option', {name:/Springfield.*Illinois/}).waitFor();
+  await springfieldChoices.getByRole('option', {name:/Springfield.*Massachusetts/}).click();
+  await page.waitForFunction(() => document.querySelector('#main-city')?.textContent === 'Springfield, US');
+  await page.waitForFunction(() => document.querySelector('#forecast-container')?.dataset.state === 'ready');
+  assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('lat') === '42.1' && url.searchParams.get('lon') === '-72.59'));
+  assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Springfield,MA,US'));
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');

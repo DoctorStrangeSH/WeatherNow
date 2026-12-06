@@ -93,26 +93,29 @@ async function loadDefaultCity(requestId = ++currentWeatherRequestId, canApply =
 async function loadCityWeather(city) {
   const requestId = ++currentWeatherRequestId;
   forecastRequestId += 1;
+  const selection = city && typeof city === 'object' && Number.isFinite(city.lat) && Number.isFinite(city.lon) ? city : null;
+  const query = selection?.weatherQuery || city;
+  const displayName = selection?.localName || query;
   const previousCityName = currentWeatherCityName || '';
   const hero = document.querySelector('.weather-hero');
   const cityLabel = document.getElementById('main-city');
   if (hero) hero.dataset.loadState = 'loading';
-  if (cityLabel) cityLabel.textContent = `Загружаем ${city}…`;
+  if (cityLabel) cityLabel.textContent = `Загружаем ${displayName}…`;
 
   try {
-    const data = await fetchWeather(city);
+    const data = await (selection ? getCityByCoords(selection.lat, selection.lon) : fetchWeather(query));
     if (requestId !== currentWeatherRequestId) return;
 
     currentLat = data.coord.lat;
     currentLon = data.coord.lon;
-    const weatherQuery = /,[A-Z]{2}$/i.test(city) ? city : undefined;
-    renderCurrentWeather(data, { weatherQuery });
+    const weatherQuery = /,[A-Z]{2}$/i.test(query) ? query : undefined;
+    renderCurrentWeather(data, { weatherQuery, weatherSelection: selection });
     updateRainMap(currentLat, currentLon);
     closeSearchResults();
   } catch (error) {
     if (requestId === currentWeatherRequestId) {
       // Prefer a city-matched snapshot even when another city's weather is still visible.
-      if (restoreCachedWeather(city)) return;
+      if (!selection && restoreCachedWeather(query)) return;
       const hasPreviousWeather = Boolean(previousCityName);
       if (hero) hero.dataset.loadState = hasPreviousWeather ? 'stale' : 'error';
       if (cityLabel) cityLabel.textContent = previousCityName || 'Не удалось загрузить';
@@ -132,7 +135,7 @@ async function loadCityWeather(city) {
 }
 
 function getWeatherRefreshQuery() {
-  return typeof currentWeatherQuery === 'string' && currentWeatherQuery ? currentWeatherQuery : currentWeatherCityName;
+  return typeof currentWeatherQuery !== 'undefined' && currentWeatherQuery ? currentWeatherQuery : currentWeatherCityName;
 }
 
 function setupNetworkStatus() {
