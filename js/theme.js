@@ -177,6 +177,9 @@ function updateWeatherTheme(weatherCode, timezoneOffset, windSpeed, visibilityMe
 
   const hero = document.querySelector('.weather-hero');
   if (hero) hero.dataset.weather = getWeatherSceneKey(currentWeatherCode);
+  if (typeof updateEditorialAtmosphere === 'function') {
+    updateEditorialAtmosphere(getWeatherSceneKey(currentWeatherCode), currentWindSpeed, currentWindDirection);
+  }
 
   applyTimeTheme(currentTimezone);
 }
