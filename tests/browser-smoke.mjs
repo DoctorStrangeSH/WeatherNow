@@ -1039,7 +1039,10 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: path.join(screenshotDir, 'mobile-390.png'), fullPage: true });
 
-  await page.evaluate(() => showScreen('rainmap'));
+  const navigation = page.getByRole('navigation', { name: 'Разделы WeatherNow' });
+  assert.equal(await navigation.getByRole('button', { name: 'Погода', exact: true }).getAttribute('aria-current'), 'page');
+  await navigation.getByRole('button', { name: 'Карта', exact: true }).click();
+  assert.equal(await navigation.getByRole('button', { name: 'Карта', exact: true }).getAttribute('aria-current'), 'page');
   await page.waitForFunction(() => document.querySelector('#screen-rainmap')?.classList.contains('active'));
   await page.waitForSelector('#weather-map iframe');
   assert.equal(await page.locator('[data-layer="precipitation"]').getAttribute('aria-pressed'), 'true');
@@ -1096,7 +1099,7 @@ try {
   assert.match(await page.locator('#search-results-mobile').innerText(), /Санкт-Петербург/);
   await page.screenshot({ path: path.join(screenshotDir, 'city-search-390.png'), fullPage: true });
 
-  await page.evaluate(() => openWeatherNotificationSettings());
+  await navigation.getByRole('button', { name: 'Уведомления', exact: true }).click();
   await page.waitForSelector('#notification-settings-dialog[open]');
   const dialogA11y = await page.evaluate(async () => {
     const dialog = document.querySelector('#notification-settings-dialog');
@@ -1157,13 +1160,13 @@ try {
   await page.evaluate(() => document.querySelector('.weather-hero').scrollIntoView());
   const hero = page.locator('.weather-hero');
   const weatherScenes = [
-    [800, 12, 'clear', 'day', 'scene-breeze'],
-    [800, 23, 'clear', 'night', 'scene-twinkle'],
-    [803, 12, 'cloudy', 'day', 'scene-breeze'],
-    [501, 12, 'rain', 'day', 'scene-rain'],
-    [211, 12, 'thunder', 'day', 'scene-rain'],
-    [601, 12, 'snow', 'day', 'scene-snow'],
-    [741, 12, 'fog', 'day', 'scene-breeze']
+    [800, 12, 'clear', 'day', 'editorial-mist'],
+    [800, 23, 'clear', 'night', 'editorial-mist'],
+    [803, 12, 'cloudy', 'day', 'editorial-mist'],
+    [501, 12, 'rain', 'day', 'editorial-rain'],
+    [211, 12, 'thunder', 'day', 'editorial-rain'],
+    [601, 12, 'snow', 'day', 'editorial-snow'],
+    [741, 12, 'fog', 'day', 'editorial-mist']
   ];
   for (const [code, hour, scene, period, motion] of weatherScenes) {
     await page.evaluate(([code, hour]) => {
@@ -1174,15 +1177,27 @@ try {
     assert.equal(await hero.getAttribute('data-weather'), scene);
     assert.equal(await hero.getAttribute('data-time-of-day'), period);
     assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), motion);
-    assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ridges\.svg/);
+    const art = await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage);
+    const file = scene === 'clear' ? (period === 'night' ? 'night' : 'sun') :
+      (scene === 'cloudy' ? 'cloud' : scene === 'thunder' ? 'rain' : scene);
+    assert.ok(art.includes('/' + file + '.webp'), art);
+    assert.ok(await page.evaluate(async src => {
+      const probe = new Image();
+      probe.src = src;
+      try { await probe.decode(); return probe.naturalWidth >= 500; } catch { return false; }
+    }, APP_ORIGIN + '/assets/weather/' + file + '.webp'), 'illustration must decode');
     await hero.screenshot({ path: path.join(screenshotDir, `scene-${scene}-${period}-390.png`), animations: 'disabled' });
   }
+  const before = await hero.evaluate(el => getComputedStyle(el, '::after').transform);
+  await page.waitForTimeout(330);
+  const after = await hero.evaluate(el => getComputedStyle(el, '::after').transform);
+  assert.notEqual(after, before, 'Atmospheric layer actually moves between frames');
   await page.evaluate(() => syncWeatherAnimationVisibility(false));
   assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationPlayState), 'paused');
   await page.evaluate(() => syncWeatherAnimationVisibility(true));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
-  assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /ridges\.svg/);
+  assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /fog\.webp/);
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');

@@ -12,6 +12,10 @@ function showScreen(screenName) {
   if (screen) {
     screen.classList.add('active');
   }
+  document.querySelectorAll('.weather-navigation [data-nav-screen]').forEach(tab => {
+    if (tab.dataset.navScreen === screenName) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  });
   document.dispatchEvent(new CustomEvent('screenChanged', { detail: screenName }));
 
   localStorage.setItem('weathernow-screen', screenName);
@@ -122,8 +126,6 @@ function renderCurrentWeather(data, options = {}) {
     feels !== null && feels !== undefined && String(feels).trim() !== '' && Number.isFinite(Number(feels))
       ? `${Math.round(Number(feels))}°C` : '—';
   renderWeatherInsights(data);
-
-  document.getElementById('main-icon').innerHTML = getWeatherIconMarkup(data.weather[0].id);
 
   if (typeof updateWeatherTheme === 'function') {
     updateWeatherTheme(data.weather[0].id, data.timezone, data.wind?.speed, data.visibility, data.wind?.deg);

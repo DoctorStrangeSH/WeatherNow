@@ -9,7 +9,7 @@
     <title>WeatherNow — Погода, которую хочется открыть</title>
 
     <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="icon" type="image/png" href="assets/weather/mark.png">
 
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,6 +29,7 @@
     <!-- Кастомные стили -->
     <link href="style.css" rel="stylesheet">
     <link href="wardrobe.css" rel="stylesheet">
+    <link href="editorial.css" rel="stylesheet">
 </head>
 
 <body>
@@ -44,61 +45,39 @@
         <!-- ХЕДЕР -->
         <header class="app-header glass">
             <div class="container-fluid px-3 px-md-4">
-                <div class="d-flex justify-content-between align-items-center py-2 py-md-3">
+                <div class="weather-header-row">
                     <!-- Логотип -->
-                    <a href="#" class="logo" onclick="showScreen('home'); return false;">
-                        <span class="logo-icon" aria-hidden="true"><span class="brand-sun"></span><span class="brand-cloud"></span></span>
+                    <a href="#" class="logo" aria-label="WeatherNow: главная" data-nav-screen="home" onclick="showScreen('home'); return false;">
+                        <img class="editorial-mark" src="assets/weather/mark.png" width="48" height="48" alt="">
                         <span class="logo-text">
-                            <span class="logo-weather">Weather</span><span class="logo-now text-accent">Now</span>
+                            <span class="logo-weather">Weather</span><span class="logo-now">Now</span>
                         </span>
                     </a>
 
-                    <!-- Навигация (десктоп) -->
-                    <div class="d-none d-lg-flex align-items-center gap-2">
-                        <!-- Поиск -->
-                        <div class="search-wrapper position-relative">
-                            <div class="input-group input-group-sm" style="width: 220px;">
-                                <span class="input-group-text glass-search"><i class="bi bi-search"></i></span>
-                                <input type="text" class="form-control glass-search" id="header-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
-                                    placeholder="Поиск города..." aria-label="Поиск города" aria-controls="search-results" autocomplete="off">
-                            </div>
-                            <div id="search-results" class="search-results glass-card rounded-3 p-2" role="listbox"
-                                aria-label="Результаты поиска" style="display: none;"></div>
+                    <div class="search-wrapper position-relative d-none d-lg-block">
+                        <div class="input-group">
+                            <span class="input-group-text glass-search" aria-hidden="true"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control glass-search" id="header-search" role="combobox" aria-haspopup="listbox" aria-expanded="false"
+                                placeholder="Поиск города" aria-label="Поиск города" aria-controls="search-results" autocomplete="off">
                         </div>
-                        <!-- Кнопки навигации -->
-                        <button class="btn btn-glass btn-sm rounded-pill px-3" onclick="showScreen('rainmap')"
-                            title="Погода на карте" aria-label="Открыть погодную карту">
-                            <i class="bi bi-map me-1"></i>Карта
-                        </button>
-                        <button class="btn btn-glass btn-sm rounded-pill px-3" onclick="showScreen('favorites')"
-                            title="Избранное" aria-label="Избранные города">
-                            <i class="bi bi-heart me-1"></i>Избранное
-                        </button>
-                        <button class="btn btn-glass btn-sm rounded-pill px-2" onclick="openWeatherNotificationSettings()"
-                            title="Уведомления" aria-label="Настройки уведомлений">
-                            <i class="bi bi-bell"></i>
-                        </button>
+                        <div id="search-results" class="search-results glass-card rounded-3 p-2" role="listbox"
+                            aria-label="Результаты поиска" style="display: none;"></div>
                     </div>
-
-                    <!-- Мобильное меню -->
-                    <div class="d-lg-none d-flex align-items-center gap-1">
-                        <button class="btn btn-glass btn-sm rounded-pill px-2" onclick="showScreen('home')"
-                            title="Главная" aria-label="Главная">
-                            <i class="bi bi-house"></i>
+                    <nav class="weather-navigation" aria-label="Разделы WeatherNow">
+                        <button class="weather-nav-tab" type="button" aria-current="page" data-nav-screen="home" onclick="showScreen('home')">
+                            <i class="bi bi-house" aria-hidden="true"></i><span>Погода</span>
                         </button>
-                        <button class="btn btn-glass btn-sm rounded-pill px-2" onclick="showScreen('rainmap')"
-                            title="Погода на карте" aria-label="Открыть погодную карту">
-                            <i class="bi bi-map"></i>
+                        <button class="weather-nav-tab" type="button" data-nav-screen="rainmap" onclick="showScreen('rainmap')">
+                            <i class="bi bi-map" aria-hidden="true"></i><span>Карта</span>
                         </button>
-                        <button class="btn btn-glass btn-sm rounded-pill px-2" onclick="showScreen('favorites')"
-                            title="Избранное" aria-label="Избранные города">
-                            <i class="bi bi-heart"></i>
+                        <button class="weather-nav-tab" type="button" data-nav-screen="favorites" onclick="showScreen('favorites')">
+                            <i class="bi bi-heart" aria-hidden="true"></i><span>Избранное</span>
                         </button>
-                        <button class="btn btn-glass btn-sm rounded-pill px-2" onclick="openWeatherNotificationSettings()"
-                            title="Уведомления" aria-label="Настройки уведомлений">
-                            <i class="bi bi-bell"></i>
+                        <button class="weather-nav-tab" type="button" aria-haspopup="dialog" aria-controls="notification-settings-dialog"
+                            onclick="openWeatherNotificationSettings()">
+                            <i class="bi bi-bell" aria-hidden="true"></i><span>Уведомления</span>
                         </button>
-                    </div>
+                    </nav>
                 </div>
             </div>
         </header>
@@ -144,13 +123,9 @@
                                 </div>
 
                                 <button class="weather-favorite" id="favorite-btn" type="button" aria-label="Добавить город в избранное"
-                                    aria-label="Добавить город в избранное" title="Добавить в избранное">
+                                    title="Добавить в избранное">
                                     <i class="bi bi-heart fs-5" aria-hidden="true"></i>
                                 </button>
-
-                                <div class="weather-icon-large" id="main-icon" aria-hidden="true">
-                                    <i class="bi bi-cloud-sun-fill"></i>
-                                </div>
 
                                 <h1 class="weather-hero__temperature" id="main-temp">--°C</h1>
                                 <p class="weather-hero__city" id="main-city">Загрузка...</p>
