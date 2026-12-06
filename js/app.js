@@ -105,7 +105,8 @@ async function loadCityWeather(city) {
 
     currentLat = data.coord.lat;
     currentLon = data.coord.lon;
-    renderCurrentWeather(data);
+    const weatherQuery = /,[A-Z]{2}$/i.test(city) ? city : undefined;
+    renderCurrentWeather(data, { weatherQuery });
     updateRainMap(currentLat, currentLon);
     closeSearchResults();
   } catch (error) {
@@ -130,6 +131,10 @@ async function loadCityWeather(city) {
   }
 }
 
+function getWeatherRefreshQuery() {
+  return typeof currentWeatherQuery === 'string' && currentWeatherQuery ? currentWeatherQuery : currentWeatherCityName;
+}
+
 function setupNetworkStatus() {
   const banner = document.getElementById('network-status');
   const message = document.getElementById('network-status-message');
@@ -152,7 +157,7 @@ function setupNetworkStatus() {
     document.body.dataset.network = 'online';
 
     if (currentWeatherCityName) {
-      loadCityWeather(currentWeatherCityName);
+      loadCityWeather(getWeatherRefreshQuery());
     } else {
       initApp();
     }
@@ -167,7 +172,7 @@ function setupNetworkStatus() {
         setOfflineState();
         return;
       }
-      if (currentWeatherCityName) loadCityWeather(currentWeatherCityName);
+      if (currentWeatherCityName) loadCityWeather(getWeatherRefreshQuery());
       else initApp();
     });
   }

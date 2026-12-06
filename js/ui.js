@@ -2,7 +2,9 @@ let currentLat = null;
 let currentLon = null;
 let currentForecastData = null;
 let currentForecastCity = '';
+let currentForecastQuery = '';
 let currentWeatherCityName = '';
+let currentWeatherQuery = '';
 let currentWeatherRequestId = 0;
 let forecastRequestId = 0;
 
@@ -100,6 +102,7 @@ function renderCurrentWeather(data, options = {}) {
     saveLastWeatherSnapshot(data);
   }
   currentWeatherCityName = data.name || '';
+  currentWeatherQuery = options.weatherQuery || currentWeatherCityName;
   const weatherHero = document.querySelector('.weather-hero');
   if (weatherHero) weatherHero.dataset.loadState = 'ready';
   if (typeof dismissNetworkStatus === 'function') dismissNetworkStatus();
@@ -140,7 +143,7 @@ function renderCurrentWeather(data, options = {}) {
       }
     }
   } else {
-    loadForecast(data.name);
+    loadForecast(data.name, currentWeatherQuery);
   }
 
   if (typeof renderFeelsLikeSection === 'function' && currentForecastData) {
@@ -169,9 +172,10 @@ function renderCurrentWeather(data, options = {}) {
   }
 }
 
-async function loadForecast(city) {
+async function loadForecast(city, weatherQuery = city) {
   const requestId = ++forecastRequestId;
   currentForecastCity = city;
+  currentForecastQuery = weatherQuery;
 
   const container = document.getElementById('forecast-container');
   if (container) {
@@ -180,7 +184,7 @@ async function loadForecast(city) {
   }
 
   try {
-    const forecastData = await fetchForecast(city);
+    const forecastData = await fetchForecast(weatherQuery);
     if (requestId !== forecastRequestId) return;
 
     currentForecastData = forecastData;
@@ -223,7 +227,7 @@ async function loadForecast(city) {
 }
 
 function retryForecast() {
-  if (currentForecastCity) loadForecast(currentForecastCity);
+  if (currentForecastCity) loadForecast(currentForecastCity, currentForecastQuery || currentForecastCity);
 }
 
 function renderForecast(days) {

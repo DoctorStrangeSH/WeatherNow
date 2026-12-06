@@ -57,7 +57,7 @@ test('forecast UI clears stale content, exposes retry and keeps retry scoped to 
   assert.match(uiSource, /container\.dataset\.state = 'loading';/);
   assert.match(uiSource, /forecastContainer\.dataset\.state = 'error';/);
   assert.match(uiSource, /retry\.addEventListener\('click', retryForecast\);/);
-  assert.match(uiSource, /function retryForecast\(\)\s*\{\s*if \(currentForecastCity\) loadForecast\(currentForecastCity\);/);
+  assert.match(uiSource, /function retryForecast\(\)\s*\{\s*if \(currentForecastCity\) loadForecast\(currentForecastCity, currentForecastQuery \|\| currentForecastCity\);/);
 });
 
 test('city loading surfaces the actual API error instead of always reporting city not found', () => {

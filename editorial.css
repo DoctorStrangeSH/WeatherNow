@@ -302,3 +302,8 @@ body {
 }
 /* The frame carries keyboard focus; avoid a second square ring on the input. */
 .city-search-field .city-search-input:focus-visible { outline: none; }
+.weather-hero .weather-favorite .wn-icon {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}

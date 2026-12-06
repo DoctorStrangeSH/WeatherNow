@@ -47,3 +47,17 @@ test('local Russian dictionary provides common cities for partial queries', () =
     assert.ok(search.searchLocalDictionary(query).some(city => city.name === expectedName), query);
   }
 });
+
+test('bilingual international prefixes give stable country-qualified results', () => {
+  const search = loadSearch();
+  for (const [prefix, expected] of [
+    ['Абу', 'Abu Dhabi,AE'], ['Abu Dh', 'Abu Dhabi,AE'], ['Абу даби', 'Abu Dhabi,AE'],
+    ['Пеки', 'Beijing,CN'], ['Дуба', 'Dubai,AE'], ['Стам', 'Istanbul,TR'],
+    ['Мюнх', 'Munich,DE'], ['Сеул', 'Seoul,KR'], ['Рияд', 'Riyadh,SA']
+  ]) {
+    assert.equal(search.searchLocalDictionary(prefix)[0]?.weatherQuery, expected, prefix);
+  }
+  assert.equal(search.searchLocalDictionary('Абу')[0].localName, 'Абу-Даби');
+  assert.equal(search.searchLocalDictionary('Абу')[1].weatherQuery, 'Abuja,NG');
+  assert.equal(search.searchLocalDictionary('А').some(city => city.weatherQuery), false);
+});

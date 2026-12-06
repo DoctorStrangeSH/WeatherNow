@@ -22,10 +22,11 @@ const MIME_TYPES = {
 function createWeather(city) {
   const lower = city.toLocaleLowerCase();
   const berlin = lower.includes('berlin');
+  const abuDhabi = /abu dhabi|абу-даби/.test(lower);
   const petersburg = /petersburg|петербург/.test(lower);
   return {
-    name: berlin ? 'Berlin' : petersburg ? 'Санкт-Петербург' : 'Москва',
-    coord: berlin ? { lat: 52.52, lon: 13.405 } : petersburg ? { lat: 59.9386, lon: 30.3141 } : { lat: 55.7558, lon: 37.6173 },
+    name: abuDhabi ? 'Абу-Даби' : berlin ? 'Berlin' : petersburg ? 'Санкт-Петербург' : 'Москва',
+    coord: abuDhabi ? { lat: 24.46, lon: 54.37 } : berlin ? { lat: 52.52, lon: 13.405 } : petersburg ? { lat: 59.9386, lon: 30.3141 } : { lat: 55.7558, lon: 37.6173 },
     weather: [{ id: 800, main: 'Clear', description: 'ясно' }],
     main: {
       temp: berlin ? 12 : 8,
@@ -39,7 +40,7 @@ function createWeather(city) {
     clouds: { all: 0 },
     visibility: 10000,
     sys: {
-      country: berlin ? 'DE' : 'RU',
+      country: abuDhabi ? 'AE' : berlin ? 'DE' : 'RU',
       sunrise: 1795410000,
       sunset: 1795440000
     },
@@ -153,7 +154,9 @@ try {
     } else if (url.pathname === '/forecast') {
       await route.fulfill({ status: 200, headers, body: JSON.stringify(createForecast(city)) });
     } else if (url.pathname === '/direct') {
-      await route.fulfill({ status: 200, headers, body: JSON.stringify([{ name: 'Berlin', country: 'DE', lat: 52.52, lon: 13.405 }]) });
+      const results = city === 'Абу' ? [{ name: 'Abu', country: 'JP', local_names: { ru: 'Абу' }, lat: 34.51, lon: 131.51 }] :
+        [{ name: 'Berlin', country: 'DE', lat: 52.52, lon: 13.405 }];
+      await route.fulfill({ status: 200, headers, body: JSON.stringify(results) });
     } else {
       await route.fulfill({ status: 404, headers, body: JSON.stringify({ error: 'Not found' }) });
     }
@@ -1080,10 +1083,16 @@ try {
   const favorite = page.locator('#favorite-btn');
   assert.equal(await favorite.getAttribute('aria-pressed'), 'false');
   assert.match(await favorite.locator('.wn-icon').evaluate(node => getComputedStyle(node).maskImage), /heart\.png/);
-  const cityHomeButton = await favorite.boundingBox();
-  const heart = await favorite.locator('.wn-icon').boundingBox();
-  assert.ok(Math.abs((cityHomeButton.x + cityHomeButton.width / 2) - (heart.x + heart.width / 2)) <= 1);
-  assert.ok(Math.abs((cityHomeButton.y + cityHomeButton.height / 2) - (heart.y + heart.height / 2)) <= 1);
+  // Read geometry together; the screen can still be settling between separate browser calls.
+  const centerDelta = await favorite.evaluate(button => {
+    const outer = button.getBoundingClientRect();
+    const inner = button.querySelector('.wn-icon').getBoundingClientRect();
+    return {
+      x: (outer.left + outer.width / 2) - (inner.left + inner.width / 2),
+      y: (outer.top + outer.height / 2) - (inner.top + inner.height / 2)
+    };
+  });
+  assert.ok(Math.abs(centerDelta.x) <= 1 && Math.abs(centerDelta.y) <= 1, JSON.stringify(centerDelta));
   await favorite.click();
   assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
   assert.match(await favorite.locator('.wn-icon').evaluate(node => getComputedStyle(node).maskImage), /heart-fill\.png/);
@@ -1148,8 +1157,8 @@ try {
   assert.equal(await page.locator('#network-retry-btn').isDisabled(), false);
 
   assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Москва'));
-  assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Berlin'));
-  assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Berlin'));
+  assert.ok(workerRequests.some(url => url.pathname === '/weather' && /^Berlin(?:,DE)?$/.test(url.searchParams.get('q') || '')));
+  assert.ok(workerRequests.some(url => url.pathname === '/forecast' && /^Berlin(?:,DE)?$/.test(url.searchParams.get('q') || '')));
   assert.ok(workerRequests.every(url => !url.searchParams.has('appid')), 'Browser requests must never expose an upstream API key');
 
   await citySearch.fill('Санкт');
@@ -1217,6 +1226,16 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
   assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /fog\.webp/);
+
+  // The geocoding service returns another exact name for this prefix, not the UAE capital.
+  await citySearch.fill('Абу');
+  const abuSuggestion = page.locator('#search-results-mobile').getByRole('option', { name: /Абу-Даби/ });
+  await abuSuggestion.click();
+  await page.waitForFunction(() => document.querySelector('#main-city')?.textContent === 'Абу-Даби, AE');
+  await page.waitForFunction(() => document.querySelector('#forecast-container')?.dataset.state === 'ready');
+  assert.ok(workerRequests.some(url => url.pathname === '/weather' && url.searchParams.get('q') === 'Abu Dhabi,AE'));
+  assert.ok(workerRequests.some(url => url.pathname === '/forecast' && url.searchParams.get('q') === 'Abu Dhabi,AE'));
+  await page.screenshot({path: path.join(screenshotDir, 'abu-dhabi-390.png'), fullPage:true});
 
   assert.deepEqual(pageErrors, [], `Browser runtime errors: ${pageErrors.join('; ')}`);
   console.log('Browser smoke passed: startup, forecast, city search, 320–1440px layouts, precipitation map and layer switching, favorites add/remove, instant Russian city search, configurable weather notifications, offline/online recovery, and API-key isolation. Screenshots saved.');

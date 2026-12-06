@@ -42,6 +42,59 @@ const RU_CITY_ALIASES = [
   { aliases: ['кемерово', 'кемер'], name: 'Kemerovo', localName: 'Кемерово', country: 'RU' }
 ];
 
+// The provider geocodes place names, not prefixes. Keep a small bilingual
+// alias index for fast suggestions, without additional API requests.
+const WORLD_CITY_ALIASES = [
+  ['Abu Dhabi', 'Абу-Даби', 'AE', 'abudhabi', 'abu dabi'],
+  ['Abuja', 'Абуджа', 'NG', 'абуджа'],
+  ['Dubai', 'Дубай', 'AE', 'дубаи'],
+  ['Sharjah', 'Шарджа', 'AE'],
+  ['Ajman', 'Аджман', 'AE'],
+  ['Doha', 'Доха', 'QA'],
+  ['Riyadh', 'Эр-Рияд', 'SA', 'рияд'],
+  ['Jeddah', 'Джидда', 'SA'],
+  ['Muscat', 'Маскат', 'OM'],
+  ['Manama', 'Манама', 'BH'],
+  ['Istanbul', 'Стамбул', 'TR', 'истанбул'],
+  ['Ankara', 'Анкара', 'TR'],
+  ['Antalya', 'Анталья', 'TR', 'анталия'],
+  ['Beijing', 'Пекин', 'CN', 'пекин', 'бейджинг', 'pekin', 'peking'],
+  ['Shanghai', 'Шанхай', 'CN'],
+  ['Hong Kong', 'Гонконг', 'HK'],
+  ['Tokyo', 'Токио', 'JP'],
+  ['Osaka', 'Осака', 'JP'],
+  ['Seoul', 'Сеул', 'KR'],
+  ['Singapore', 'Сингапур', 'SG'],
+  ['Bangkok', 'Бангкок', 'TH'],
+  ['New Delhi', 'Нью-Дели', 'IN', 'дели'],
+  ['Tbilisi', 'Тбилиси', 'GE'],
+  ['Yerevan', 'Ереван', 'AM'],
+  ['Baku', 'Баку', 'AZ'],
+  ['Almaty', 'Алматы', 'KZ', 'алма-ата'],
+  ['Astana', 'Астана', 'KZ', 'нур-султан'],
+  ['Tashkent', 'Ташкент', 'UZ'],
+  ['Minsk', 'Минск', 'BY'],
+  ['Berlin', 'Берлин', 'DE'],
+  ['Munich', 'Мюнхен', 'DE', 'münchen'],
+  ['Paris', 'Париж', 'FR'],
+  ['London', 'Лондон', 'GB'],
+  ['Rome', 'Рим', 'IT', 'roma'],
+  ['Madrid', 'Мадрид', 'ES'],
+  ['Lisbon', 'Лиссабон', 'PT'],
+  ['Athens', 'Афины', 'GR'],
+  ['Warsaw', 'Варшава', 'PL', 'warszawa'],
+  ['Prague', 'Прага', 'CZ', 'praha'],
+  ['Cairo', 'Каир', 'EG'],
+  ['Cape Town', 'Кейптаун', 'ZA'],
+  ['Toronto', 'Торонто', 'CA'],
+  ['Sydney', 'Сидней', 'AU'],
+  ['Buenos Aires', 'Буэнос-Айрес', 'AR']
+].map(([name, localName, country, ...aliases]) => ({
+  name, localName, country, weatherQuery: `${name},${country}`,
+  flag: [...country].map(letter => String.fromCodePoint(0x1f1e6 + letter.charCodeAt(0) - 65)).join(''),
+  searchTerms: [name, localName, ...aliases].map(normalizeCitySearchText)
+}));
+
 function normalizeCitySearchText(value) {
   return String(value || '')
     .toLocaleLowerCase('ru-RU')
@@ -177,7 +230,7 @@ function setupSearch() {
       event.preventDefault();
       const query = input.value.trim();
       const localMatch = searchLocalDictionary(query)[0];
-      loadCityWeather(localMatch ? localMatch.name : query);
+      loadCityWeather(localMatch?.weatherQuery || localMatch?.name || query);
       input.value = '';
       syncSearchClear(input);
       closeSearchResults();
@@ -255,7 +308,7 @@ function renderSearchResults(container, cities, query, resultsId) {
     button.className = 'search-item d-flex align-items-center gap-3 p-3 rounded-3 w-100 text-start border-0';
     button.setAttribute('role', 'option');
     button.setAttribute('aria-selected', 'false');
-    button.addEventListener('click', () => handleSearchClick(city.name, resultsId));
+    button.addEventListener('click', () => handleSearchClick(city.weatherQuery || city.name, resultsId));
     button.addEventListener('keydown', event => {
       const options = [...container.querySelectorAll('[role="option"]')];
       const index = options.indexOf(button);
@@ -339,6 +392,14 @@ function searchLocalDictionary(query) {
     if (!matches) return;
     results.push({ ...city, flag: '🇷🇺' });
   });
+
+  if (normalizedQuery.length >= 2) {
+    const worldMatches = WORLD_CITY_ALIASES
+      .filter(city => city.searchTerms.some(term => term.startsWith(normalizedQuery)))
+      .sort((left, right) => Number(right.searchTerms.includes(normalizedQuery)) -
+        Number(left.searchTerms.includes(normalizedQuery)));
+    results.push(...worldMatches);
+  }
 
   Object.entries(US_STATES).forEach(([state, capital]) => {
     if (!normalizeCitySearchText(state).includes(normalizedQuery)) return;
