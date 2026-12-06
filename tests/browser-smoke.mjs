@@ -1202,12 +1202,15 @@ try {
     [800, 12, 'clear', 'day', 'editorial-mist'],
     [800, 23, 'clear', 'night', 'editorial-mist'],
     [803, 12, 'cloudy', 'day', 'editorial-mist'],
-    [501, 12, 'rain', 'day', 'editorial-rain'],
-    [211, 12, 'thunder', 'day', 'editorial-rain'],
-    [601, 12, 'snow', 'day', 'editorial-snow'],
-    [741, 12, 'fog', 'day', 'editorial-mist']
+    [501, 12, 'rain', 'day', 'none', 'rain'],
+    [211, 12, 'thunder', 'day', 'none', 'rain'],
+    [601, 12, 'snow', 'day', 'none', 'snow'],
+    [741, 12, 'fog', 'day', 'editorial-fog-pass']
   ];
-  for (const [code, hour, scene, period, motion] of weatherScenes) {
+  await hero.scrollIntoViewIfNeeded();
+  const atmosphericCanvas = hero.locator('.weather-atmosphere');
+  assert.equal(await page.locator('#sky').evaluate(el => getComputedStyle(el).opacity), '0');
+  for (const [code, hour, scene, period, motion, canvasMode] of weatherScenes) {
     await page.evaluate(([code, hour]) => {
       const now = new Date();
       const offset = (hour - now.getUTCHours()) * 3600;
@@ -1216,6 +1219,24 @@ try {
     assert.equal(await hero.getAttribute('data-weather'), scene);
     assert.equal(await hero.getAttribute('data-time-of-day'), period);
     assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), motion);
+    if (canvasMode) {
+      await page.waitForFunction(mode => {
+        const c = document.querySelector('.weather-atmosphere');
+        return c.dataset.mode === mode && c.dataset.active === 'true';
+      }, canvasMode);
+      const frame = () => atmosphericCanvas.evaluate(el => {
+        const pixels = el.getContext('2d').getImageData(0, 0, el.width, el.height).data;
+        let points = 0, position = 0;
+        for (let i=3;i<pixels.length;i+=4) if (pixels[i]) { points++; position += i % 997; }
+        return {points, position};
+      });
+      await page.waitForTimeout(100);
+      const firstFrame = await frame();
+      await page.waitForTimeout(170);
+      const secondFrame = await frame();
+      assert.ok(firstFrame.points > 50 && secondFrame.points > 50, 'Visible precipitation was painted');
+      assert.notDeepEqual(firstFrame, secondFrame, 'Precipitation visibly changes from one frame to the next');
+    }
     const art = await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage);
     const file = scene === 'clear' ? (period === 'night' ? 'night' : 'sun') :
       (scene === 'cloudy' ? 'cloud' : scene === 'thunder' ? 'rain' : scene);
@@ -1236,6 +1257,10 @@ try {
   await page.evaluate(() => syncWeatherAnimationVisibility(true));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await hero.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+  await page.evaluate(() => updateWeatherTheme(601, 0, 12, 1000, 220));
+  await page.waitForFunction(() => document.querySelector('.weather-atmosphere').dataset.active === 'false');
+  assert.equal(await atmosphericCanvas.isVisible(), false);
+  await page.evaluate(() => updateWeatherTheme(741, 0, 12, 1000, 220));
   assert.match(await hero.evaluate(el => getComputedStyle(el, '::before').backgroundImage), /fog\.webp/);
 
   // The geocoding service returns another exact name for this prefix, not the UAE capital.
